@@ -5,6 +5,7 @@ import { parseDuration } from './analysis.js';
 import { esc, icon, btn, iconBtn, $, closeModal, modalClosed, initTooltips, toast, download } from './ui.js';
 import { homeView } from './view-home.js';
 import { processView, processTabs, afterFlowRender, submitQuick, onFlowChange, nodeKeydown, setZoom, canvasPointerDown, canvasPointerMove, canvasPointerUp, shouldSuppressClick, edgeHover } from './view-process.js';
+import { comboKeydown, comboInput, comboAfterRender } from './combo.js';
 import { stepEditor, closeEditor, setStepField, onEditorChange, trapFocus, addBeforeFromEditor, addResourceFromInput } from './view-step.js';
 import { onScenarioInput } from './view-analysis.js';
 import { resourcesView, settingsView } from './view-pages.js';
@@ -111,7 +112,7 @@ function renderShell() {
   document.body.classList.toggle('editor-open', editorOpen);
   if (p && (r.tab || 'flow') === 'flow') afterFlowRender(p);
 }
-setRenderer(renderShell);
+setRenderer(() => { renderShell(); comboAfterRender(); });
 
 on('toggle-sidebar', () => { S.sidebarOpen = !S.sidebarOpen; render(); });
 on('undo', () => undo());
@@ -145,6 +146,7 @@ function commitField(el) {
 
 document.addEventListener('input', e => {
   const el = e.target;
+  if (comboInput(el)) return;
   if (el.dataset.bind === 'step' && el.dataset.kind === 'text') {
     clearTimeout(timers.get(el.id));
     timers.set(el.id, setTimeout(() => commitField(el), 350));
@@ -203,6 +205,7 @@ document.addEventListener('keydown', e => {
   const typing = e.target.matches('input, textarea, select, [contenteditable]');
   if (mod && key === 'k') { e.preventDefault(); openPalette(); return; }
   if (e.target.id === 'palette-input') { paletteKey(e); return; }
+  if (comboKeydown(e)) return;
   if (e.target.id === 'quick-input') {
     if (e.key === 'Enter') { e.preventDefault(); submitQuick(e.shiftKey); }
     if (e.key === 'Escape') { e.preventDefault(); S.quick = null; render(); }

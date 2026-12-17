@@ -1,15 +1,16 @@
 # Prüfstand
 
-Version 1.2.0 · Stand: 17. Dezember 2026.
+Version 1.3.0 · Stand: 17. Dezember 2026.
 
 ## Automatisierte Prüfungen
 
-`npm test`: **45 Tests bestanden**. Geprüft werden:
+`npm test`: **46 Tests bestanden**. Geprüft werden:
 
 - Layout: Ablauf von links nach rechts ohne Überlappungen, eigene Bahnen für lange Verbindungen, Prüfung frei gesetzter Positionen.
 - Prozessmodell mit genau einem Ergebnis, Rückwärtsverkettung (Vorgänger ergänzen, dazwischen einfügen, entfernen mit Neuverbindung) und kreisfreien Verbindungen.
 - Ablehnung ungültiger IDs, Ressourcenverweise, Zeiten, Nacharbeitsquoten, Bewertungen und Importstrukturen.
 - Übernahme von Arbeitsbereichen aus Version 0.4 (Schema 1) ohne Verlust fachlicher Angaben; Einträge „Rolle / Hilfsmittel“ aus Version 1.1 werden zu Rollen, wenn sie als Verantwortung genutzt werden.
+- Namensabgleich: gleiche Namen trotz anderer Schreibweise (Groß-/Kleinschreibung, Leer- und Satzzeichen, Akzente), Tippfehler als „ähnlich“, keine Dubletten bei Neuanlage.
 - Rollenverzeichnis: Vorschläge, Umbenennen in allen Schritten, keine Dubletten; Systeme & Daten per Name verknüpfen oder passend anlegen.
 - Analyse: Durchlaufzeit über den längsten Pfad, kritischer Pfad, Flusseffizienz, Kosten, Übergaben, Wertbeitrag, Empfehlungen, Szenarien, Dokumentationsgrad sowie Lesen und Schreiben von Dauern.
 - Exporte: HTML-Bericht mit maskierten Eingaben und ohne externe Inhalte, CSV mit Schutz vor Formel-Injektion, BPMN 2.0 mit vollständigen Diagrammdaten, SVG und JSON-Rundlauf.
@@ -17,7 +18,7 @@ Version 1.2.0 · Stand: 17. Dezember 2026.
 - Statische HTTP-Auslieferung, restriktive Header, keine Netzwerkclients in den App-Dateien und keine Daten-/Upload-API.
 - Quellcodepaket ohne private Daten, Exporte oder Git-Historie.
 
-`npm run build` erstellt 24 öffentliche Dateien.
+`npm run build` erstellt 25 öffentliche Dateien.
 
 ## Manuelle Browserprüfung
 

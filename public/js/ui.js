@@ -72,8 +72,6 @@ export const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 2
 
 export const btn = (label, action, { cls = 'secondary', ico = '', attrs = '', title = '' } = {}) =>
   `<button type="button" class="btn ${cls}" data-action="${action}" ${title ? `title="${esc(title)}"` : ''} ${attrs}>${ico ? icon(ico) : ''}${label ? `<span>${label}</span>` : ''}</button>`;
-/** Suggestion list for a text input (list="id"). */
-export const datalist = (id, values) => `<datalist id="${id}">${values.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
 /** Icon per directory entry kind. */
 export const RESOURCE_ICON = { role: 'users', software: 'software', data: 'database', resource: 'tool' };
 

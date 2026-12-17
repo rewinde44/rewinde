@@ -25,7 +25,14 @@ Rewinde wurde von einem Dokumentationswerkzeug zu einer Prozessanalyse-Anwendung
 - Plausible Arten: Rolle / Team, System / Software, Daten / Dokument, Hilfsmittel / Gerät – mit Erklärung im Eintragsdialog.
 - Einfachere Eingabe im Schritt: drei Felder „Eingehende Daten“, „Ergebnis“ und „Genutzte Systeme & Hilfsmittel“; Name tippen und Enter drücken verknüpft Vorhandenes oder legt es passend an. Vorschläge aus Vorgängern und Nachfolgern mit einem Klick.
 - Reiterleiste im Schrittfenster ohne überflüssige Scrollleiste.
+- Auch bei vielen Rollen übersichtlich: unter „Verantwortlich“ höchstens drei häufige Rollen des Prozesses (lange Namen gekürzt, voller Name als Hinweis) und „Alle Rollen“ für die vollständige, filterbare Liste.
 - „Was wäre, wenn …?“: Die mögliche Entlastung wird je Hebel aufgeschlüsselt. Liegezeiten verkürzen die Durchlaufzeit (ohne Kostenwirkung), und nicht bewertete Aktivitäten beim Automatisierungspotenzial werden angezeigt.
+
+## Version 1.3
+- Autovervollständigung beim Eintragen von Rollen (Verantwortlich im Schritt, in der Tabelle und in den Prozesseinstellungen) sowie von Systemen, Daten und Hilfsmitteln: passende vorhandene Einträge werden beim Tippen gefiltert und hervorgehoben.
+- Dublettenschutz: „ERP System“, „erp-system“ und „ERP-System“ gelten als derselbe Eintrag; Tippfehler wie „Buchaltung“ werden als ähnlich erkannt und vorgeschlagen. Nur wirklich neue Namen werden angelegt – bei Systemen wahlweise als System oder Hilfsmittel.
+- Eintragsdialog: Hinweis auf vorhandene Einträge beim Tippen, gleichnamige Einträge werden abgelehnt (mit Link zum vorhandenen Eintrag).
+- Tabellenansicht auf dem Smartphone: Die Seite wird nicht mehr seitlich verbreitert.
 
 ## Mögliche nächste Schritte
 Alternative Voraussetzungen (Oder-Verzweigungen), Varianten eines Prozesses, Soll-/Ist-Vergleich als gespeicherte Szenarien, BPMN-Import, Verantwortungsbahnen und Prozesslandkarten über mehrere Prozesse. Austausch erfolgt weiterhin per Datei; Benutzerkonten und zentrale Prozessdatenbanken sind nicht vorgesehen.

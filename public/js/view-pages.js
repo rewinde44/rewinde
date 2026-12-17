@@ -5,7 +5,7 @@ import { esc, icon, btn, iconBtn, fmt, RESOURCE_ICON } from './ui.js';
 import { MAX_BYTES } from './storage.js';
 import { REPOSITORY_URL } from './project.js';
 
-export const APP_VERSION = '1.2.0';
+export const APP_VERSION = '1.3.0';
 const kindIcon = k => RESOURCE_ICON[k] || 'box';
 
 /** Where an entry is used: linked steps, or for roles the steps they are responsible for. */

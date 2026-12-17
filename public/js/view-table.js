@@ -17,7 +17,7 @@ export function tableView(p, a) {
       <tbody>${steps.map((s, i) => `<tr class="${a.critical.has(s.id) ? 'crit-row' : ''}">
         <td class="num"><span class="row-index" style="--accent:var(--kind-${s.kind})" title="${KINDS[s.kind]}">${i + 1}</span></td>
         <td><input class="cell wide" ${cell(s, 'title', 'data-kind="text-change"')} value="${esc(s.title)}" maxlength="200" aria-label="Bezeichnung Schritt ${i + 1}" placeholder="Unbenannter Schritt"></td>
-        <td><input class="cell" ${cell(s, 'owner', 'data-kind="text-change" list="owners-table"')} value="${esc(s.owner)}" maxlength="200" aria-label="Verantwortung Schritt ${i + 1}" placeholder="–"></td>
+        <td><input class="cell" ${cell(s, 'owner', 'data-kind="text-change" data-combo="role" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off"')} value="${esc(s.owner)}" maxlength="200" aria-label="Verantwortung Schritt ${i + 1}" placeholder="–"></td>
         <td class="num"><input class="cell num" ${cell(s, 'minutes', 'data-kind="duration"')} value="${s.minutes ? esc(formatDuration(s.minutes)) : ''}" aria-label="Bearbeitungszeit Schritt ${i + 1}" placeholder="–"></td>
         <td class="num"><input class="cell num" ${cell(s, 'waitMinutes', 'data-kind="duration"')} value="${s.waitMinutes ? esc(formatDuration(s.waitMinutes)) : ''}" aria-label="Liegezeit Schritt ${i + 1}" placeholder="–"></td>
         <td class="num">${s.kind === 'activity' ? `<div class="input-suffix small"><input class="cell num" type="number" min="0" max="100" ${cell(s, 'reworkRate', 'data-kind="number"')} value="${s.reworkRate || ''}" aria-label="Nacharbeit Schritt ${i + 1} in Prozent" placeholder="0"><span>%</span></div>` : '<span class="muted">–</span>'}</td>
@@ -27,7 +27,6 @@ export function tableView(p, a) {
       </tr>`).join('')}</tbody>
       <tfoot><tr><td></td><td colspan="2"><strong>Summe</strong> <span class="muted small">· Aufwand inkl. Nacharbeit ${formatDuration(totals.effort, { empty: '0 Min.' })}</span></td><td class="num"><strong>${formatDuration(totals.minutes, { empty: '–' })}</strong></td><td class="num"><strong>${formatDuration(totals.wait, { empty: '–' })}</strong></td><td colspan="4"></td></tr></tfoot>
     </table></div>
-    <datalist id="owners-table">${[...new Set(steps.map(s => s.owner.trim()).filter(Boolean))].map(o => `<option value="${esc(o)}">`).join('')}</datalist>
     <p class="muted small legend-note"><span class="crit-swatch inline"></span> Hervorgehobene Zeilen liegen auf dem kritischen Pfad.</p>
   </section>`;
 }
