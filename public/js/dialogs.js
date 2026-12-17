@@ -1,12 +1,14 @@
 // Dialogs and workspace-level actions.
 import { S, on, mutate, mutateProcess, navigate, render, currentProcess, hrefFor, undo, dispatch } from './core.js';
-import { newProcess, duplicateProcess, remapIds, mergeResources, normalizeWorkspace, uid, RESOURCE_KINDS, PERIODS, goalOf, SCHEMA_VERSION, roleNames, ensureRole, renameOwner, unlistedRoles, nameKey } from './domain.js';
+import { newProcess, duplicateProcess, remapIds, mergeResources, normalizeWorkspace, uid, RESOURCE_KINDS, PERIODS, goalOf, SCHEMA_VERSION, roleNames, ensureRole, renameOwner, unlistedRoles, nameKey, canonicalRole, LINKABLE_KINDS } from './domain.js';
 import { TEMPLATES, demoWorkspace } from './templates.js';
 import { documentationFile, documentationMarkup, reportStyles, csvFile, diagramSvg, bpmnFile, processJson, workspaceJson, slug } from './reports.js';
 import { privacyContent } from './privacy.js';
-import { esc, icon, btn, openModal, closeModal, modalHead, confirmDialog, toast, download, datalist, RESOURCE_ICON, $, $$ } from './ui.js';
+import { esc, icon, btn, openModal, closeModal, modalHead, confirmDialog, toast, download, RESOURCE_ICON, $, $$ } from './ui.js';
+import { registerCombo } from './combo.js';
 
-const ownerInput = value => `<input name="owner" maxlength="200" value="${esc(value)}" list="owner-roles" autocomplete="off" placeholder="Rolle oder Team">${datalist('owner-roles', roleNames(S.workspace))}`;
+const comboAttrs = kind => `data-combo="${kind}" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off"`;
+const ownerInput = value => `<input name="owner" maxlength="200" value="${esc(value)}" ${comboAttrs('role')} placeholder="Rolle oder Team suchen oder neu eingeben">`;
 import { resourceUsage } from './view-pages.js';
 
 /* ---------- New process ---------- */
@@ -54,6 +56,7 @@ export function submitNewProcess(form) {
       mergeResources(w, [process], resources);
       created = process;
     } else created = newProcess({ title, goal, category: String(f.category || '').trim() || 'Allgemein', owner: String(f.owner || '').trim() });
+    created.owner = canonicalRole(w, created.owner);
     w.processes.unshift(created);
     ensureRole(w, created.owner);
   }, { label: 'Prozess angelegt', rerender: false });
@@ -102,8 +105,9 @@ export function submitProcessSettings(form) {
   const count = Number(f.count || 0), rate = Number(f.hourlyRate || 0);
   if (!Number.isFinite(count) || count < 0 || !Number.isFinite(rate) || rate < 0) { form.querySelector('.form-error').textContent = 'Bitte gültige Zahlen angeben.'; return; }
   const res = mutateProcess(p.id, (x, w) => {
-    ensureRole(w, f.owner);
-    Object.assign(x, { title, category: String(f.category).trim() || 'Allgemein', owner: String(f.owner).trim(), description: String(f.description).trim(), hourlyRate: rate, frequency: { count, period: f.period } });
+    const owner = canonicalRole(w, f.owner);
+    ensureRole(w, owner);
+    Object.assign(x, { title, category: String(f.category).trim() || 'Allgemein', owner, description: String(f.description).trim(), hourlyRate: rate, frequency: { count, period: f.period } });
     const g = goalOf(x); if (String(f.goal).trim()) g.title = String(f.goal).trim();
   }, { label: 'Prozesseinstellungen geändert', rerender: false });
   if (res.ok) { closeModal(); render(); toast('Einstellungen übernommen'); }
@@ -223,8 +227,8 @@ function resourceDialog(r, preset = {}) {
     <form id="resource-form" class="modal-body" data-id="${r.id}" novalidate>
       <div class="field"><span class="field-label">Typ</span><div class="kind-pick" role="radiogroup" aria-label="Typ">${Object.entries(RESOURCE_KINDS).map(([k, v]) => `<label class="kind-opt"><input type="radio" name="kind" value="${k}" ${r.kind === k ? 'checked' : ''}><span>${icon(RESOURCE_ICON[k])}<strong>${v}</strong><small>${KIND_HINT[k]}</small></span></label>`).join('')}</div></div>
       <div class="form-grid">
-        <label class="field span-2"><span class="field-label">Name</span><input name="name" required maxlength="200" value="${esc(r.name)}" autofocus></label>
-        <label class="field span-2"><span class="field-label">Ansprechpartner / Verantwortung <small class="muted">optional</small></span><input name="owner" maxlength="200" value="${esc(r.owner)}" list="owner-roles" autocomplete="off">${datalist('owner-roles', roleNames(S.workspace))}</label>
+        <label class="field span-2"><span class="field-label">Name</span><input name="name" required maxlength="200" value="${esc(r.name)}" ${comboAttrs('entry')} data-exclude="${r.id}" autofocus></label>
+        <label class="field span-2"><span class="field-label">Ansprechpartner / Verantwortung <small class="muted">optional</small></span><input name="owner" maxlength="200" value="${esc(r.owner)}" ${comboAttrs('role')}></label>
         <label class="field span-2"><span class="field-label">Beschreibung <small class="muted">optional</small></span><textarea name="description" rows="3" maxlength="10000" placeholder="Aufgaben, Inhalt oder Datenstruktur">${esc(r.description)}</textarea></label>
       </div>
       ${uses.length ? `<div class="section-title">${r.kind === 'role' ? 'Verantwortlich in' : 'Verwendung'}</div><ul class="usage">${uses.map(u => `<li><a href="${hrefFor({ view: 'process', id: u.p.id })}" data-action="close-modal-link">${esc(u.p.title)}</a><small>${u.steps.length ? u.steps.map(s => esc(s.title || 'Unbenannt')).join(', ') : 'Prozessverantwortung'}</small></li>`).join('')}</ul>` : ''}
@@ -240,7 +244,10 @@ export function submitResource(form) {
   if (!Object.hasOwn(RESOURCE_KINDS, f.kind)) { form.querySelector('.form-error').textContent = 'Bitte einen Typ wählen.'; return; }
   const data = { name, kind: f.kind, owner: String(f.owner).trim(), description: String(f.description).trim() };
   const id = form.dataset.id;
-  if (data.kind === 'role' && S.workspace.resources.some(r => r.id !== id && r.kind === 'role' && nameKey(r.name) === nameKey(name))) { form.querySelector('.form-error').textContent = 'Diese Rolle gibt es bereits.'; return; }
+  // Same name (ignoring case, spaces and punctuation) within roles, or within systems/data/tools, is a duplicate.
+  const group = k => k === 'role' ? 'role' : LINKABLE_KINDS.includes(k) ? 'linkable' : k;
+  const dup = S.workspace.resources.find(r => r.id !== id && group(r.kind) === group(data.kind) && nameKey(r.name) === nameKey(name));
+  if (dup) { form.querySelector('.form-error').innerHTML = `„${esc(dup.name)}“ gibt es bereits (${esc(RESOURCE_KINDS[dup.kind])}). <button type="button" class="link-btn" data-action="edit-resource" data-id="${dup.id}">Vorhandenen Eintrag öffnen</button>`; return; }
   let renamed = 0;
   const res = mutate(w => {
     if (id) {
@@ -265,6 +272,16 @@ on('delete-resource', async el => {
   }, { label: `„${r.name}“ gelöscht` });
   if (res.ok) toast(`„${r.name}“ gelöscht`, { action: undo });
 });
+registerCombo('entry', {
+  items: input => S.workspace.resources.filter(r => r.id !== input.dataset.exclude).map(r => ({ value: r.id, label: r.name, sub: RESOURCE_KINDS[r.kind], icon: RESOURCE_ICON[r.kind] })),
+  create: (input, q) => [{ label: `„${q}“ als neuen Eintrag verwenden`, data: null }],
+  pick(input, item) {
+    if (!item) { input.value = input.value.trim(); return; }
+    const r = S.workspace.resources.find(x => x.id === item.value);
+    if (r) { resourceDialog(r); toast(`„${r.name}“ ist bereits vorhanden – Eintrag geöffnet`); }
+  }
+});
+
 on('import-roles', () => {
   let added = 0;
   const res = mutate(w => { for (const name of unlistedRoles(w)) if (ensureRole(w, name)) added++; }, { label: 'Rollen übernommen' });

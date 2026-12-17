@@ -197,3 +197,22 @@ test('Systeme & Daten: Eingabe per Name verknüpft Vorhandenes oder legt passend
   assert.equal(addLink(links, erp.id, 'input').length, 2);
   assert.doesNotThrow(() => validateWorkspace(w));
 });
+
+test('Namensabgleich: Schreibweisen gelten als gleich, Tippfehler werden als ähnlich erkannt', async () => {
+  const { nameKey, rankMatches, canonicalRole } = await import('../public/js/domain.js');
+  assert.equal(nameKey('ERP-System'), nameKey(' erp system '));
+  assert.equal(nameKey('Straße'), nameKey('strasse'));
+  const items = ['ERP-System', 'Buchhaltung', 'Leitung Buchhaltung', 'Rechnung', 'Eingangsrechnung'];
+  const m = q => rankMatches(q, items).map(x => `${x.item}:${x.match}`);
+  assert.deepEqual(m('erp system'), ['ERP-System:exact']);
+  assert.equal(m('Buchaltung')[0], 'Buchhaltung:similar');
+  assert.deepEqual(m('rech'), ['Rechnung:prefix', 'Eingangsrechnung:contains']);
+  assert.deepEqual(m('lei buch'), ['Leitung Buchhaltung:word']);
+  assert.deepEqual(m('xyz'), []);
+  const w = demoWorkspace();
+  assert.equal(canonicalRole(w, 'buchhaltung'), 'Buchhaltung');
+  assert.equal(canonicalRole(w, 'Controlling'), 'Controlling');
+  const before = w.resources.length;
+  findOrCreateResource(w, 'erp system', 'uses', 'resource');
+  assert.equal(w.resources.length, before, 'keine Dublette trotz anderer Schreibweise und Art');
+});

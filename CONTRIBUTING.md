@@ -24,6 +24,7 @@ Für isolierte manuelle Tests kann `node tests/preview-server.mjs` auf Port 4174
 - `public/js/core.js` – Zustand, Rendern, Rückgängig/Wiederholen, Routing
 - `public/js/view-process.js` – Arbeitsfläche (Layout, Verschieben, Verbinden, Zoom)
 - `public/js/view-step.js` – Schrittfenster (Vorher · Details · Danach)
+- `public/js/combo.js` – Autovervollständigung für Rollen, Systeme & Daten (Filterung, ähnliche Namen, Neuanlage)
 - `public/js/view-*.js`, `dialogs.js`, `app.js` – weitere Ansichten und Oberfläche
 - `public/css/app.css` – Gestaltung (hell/dunkel, responsiv, Druck)
 

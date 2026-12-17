@@ -1,8 +1,9 @@
 // Step editor: a large dialog with predecessors (left), details (centre) and successors (right).
 import { S, on, mutateProcess, render, resourceMap, currentProcess, dispatch } from './core.js';
-import { predecessors, successors, KINDS, CHARACTERS, RESOURCE_KINDS, LINKABLE_KINDS, addPredecessor, connectableSources, ordered, roleNames, ensureRole, nameKey, addLink, findOrCreateResource } from './domain.js';
+import { predecessors, successors, KINDS, CHARACTERS, RESOURCE_KINDS, LINKABLE_KINDS, addPredecessor, connectableSources, ordered, roleNames, ensureRole, nameKey, addLink, findOrCreateResource, canonicalRole } from './domain.js';
+import { registerCombo, openCombo } from './combo.js';
 import { analyze, formatDuration } from './analysis.js';
-import { esc, icon, btn, iconBtn, datalist, toast, RESOURCE_ICON, $ } from './ui.js';
+import { esc, icon, btn, iconBtn, toast, RESOURCE_ICON, $ } from './ui.js';
 import { stepName, KIND_ICON, placeBefore, deleteStep, scrollToStep } from './view-process.js';
 
 const field = (label, html, hint = '') => `<label class="field"><span class="field-label">${label}</span>${html}${hint ? `<small class="hint">${hint}</small>` : ''}</label>`;
@@ -115,7 +116,7 @@ function detailsTab(p, s) {
   const canBeInput = s.kind !== 'goal' && !predecessors(p, s.id).length;
   return `<div class="field owner-field">
       <label class="field-label" for="f-owner">Verantwortlich</label>
-      <input ${bind(s, 'owner', 'text-change')} value="${esc(s.owner)}" maxlength="200" list="owner-roles" autocomplete="off" placeholder="Rolle oder Team wählen oder eingeben">${datalist('owner-roles', roleNames(S.workspace))}
+      <input ${bind(s, 'owner', 'text-change')} value="${esc(s.owner)}" maxlength="200" data-combo="role" role="combobox" aria-autocomplete="list" aria-expanded="false" autocomplete="off" placeholder="Rolle oder Team suchen oder neu eingeben">
       ${ownerChips(p, s)}
       <small class="hint">Neue Rollen landen automatisch im Verzeichnis „Systeme & Daten“.</small>
     </div>
@@ -166,18 +167,15 @@ function suggestionsFor(p, s, dir) {
 
 function resourcesTab(p, s) {
   const rm = resourceMap();
-  const names = S.workspace.resources.filter(r => LINKABLE_KINDS.includes(r.kind));
-  return `<p class="muted small res-intro">Tippe einen Namen und drücke Enter: Vorhandene Einträge werden verknüpft, neue automatisch im Verzeichnis angelegt.</p>
+  return `<p class="muted small res-intro">Beim Tippen erscheinen passende vorhandene Einträge – auch bei anderer Schreibweise oder Tippfehlern. Nur was es noch nicht gibt, wird neu angelegt.</p>
   ${SECTIONS.map(sec => {
     const linked = s.links.filter(l => l.direction === sec.dir).map(l => rm.get(l.resourceId)).filter(Boolean);
     const sugg = suggestionsFor(p, s, sec.dir);
-    const options = names.filter(r => sec.dir === 'uses' ? r.kind !== 'data' : r.kind === 'data').map(r => r.name);
     return `<section class="res-section" aria-label="${esc(sec.title)}">
       <h4>${icon(sec.ico)}${sec.title}${linked.length ? ` <span class="count">${linked.length}</span>` : ''}</h4>
       <div class="token-box">
         ${linked.map(r => `<span class="token" data-kind="${r.kind}"><button type="button" class="token-name" data-action="edit-resource" data-id="${r.id}" data-tip="${esc(RESOURCE_KINDS[r.kind])} · bearbeiten">${icon(kindIcon(r.kind))}${esc(r.name)}</button><button type="button" class="token-x" data-action="unlink-resource" data-id="${r.id}" data-dir="${sec.dir}" aria-label="${esc(r.name)} entfernen">${icon('close')}</button></span>`).join('')}
-        <input id="res-add-${sec.dir}" class="token-input" data-res-dir="${sec.dir}" list="res-list-${sec.dir}" maxlength="200" autocomplete="off" placeholder="${linked.length ? 'Weitere hinzufügen …' : esc(sec.placeholder)}" aria-label="${esc(sec.title)} hinzufügen">
-        ${datalist(`res-list-${sec.dir}`, [...new Set(options)])}
+        <input id="res-add-${sec.dir}" class="token-input" data-res-dir="${sec.dir}" data-combo="res" role="combobox" aria-autocomplete="list" aria-expanded="false" maxlength="200" autocomplete="off" placeholder="${linked.length ? 'Weitere suchen oder anlegen …' : esc(sec.placeholder)}" aria-label="${esc(sec.title)} suchen oder neu anlegen">
       </div>
       ${sugg.length ? `<div class="quick-chips"><small class="muted">${linked.length ? 'Vorschläge:' : sec.empty}</small>${sugg.map(r => `<button type="button" class="chip-btn" data-action="link-resource" data-id="${r.id}" data-dir="${sec.dir}">${icon('plus')}${esc(r.name)}</button>`).join('')}</div>` : ''}
     </section>`;
@@ -199,12 +197,12 @@ export function closeEditor() {
   if (node) { node.focus({ preventScroll: true }); scrollToStep(id); }
 }
 on('close-editor', closeEditor);
-/** Opens the browser's suggestion list of all roles (falls back to focusing the field). */
+/** Shows the list of all roles below the field. */
 on('owner-pick', () => {
   const input = $('#f-owner');
   if (!input) return;
   input.focus();
-  try { input.showPicker?.(); } catch { /* not supported for this input in every browser */ }
+  openCombo(input, { all: true });
 });
 on('editor-tab', el => { S.editTab = el.dataset.value; render(); $('#etab-' + el.dataset.value)?.focus(); });
 
@@ -226,7 +224,7 @@ export function setStepField(id, path, value, { key } = {}) {
     const s = x.steps.find(z => z.id === id);
     if (!s) throw new Error('Schritt nicht gefunden.');
     if (path.startsWith('assessment.')) s.assessment[path.slice(11)] = value;
-    else if (path === 'owner') { s.owner = String(value).trim(); ensureRole(w, s.owner); }
+    else if (path === 'owner') { s.owner = canonicalRole(w, value); ensureRole(w, s.owner); }
     else s[path] = value;
   }, { label: 'Schritt bearbeitet', key });
 }
@@ -237,12 +235,12 @@ on('link-resource', el => {
   $('#res-add-' + dir)?.focus();
 });
 /** Enter in a section input: link an existing entry by name or create it. */
-export function addResourceFromInput(input) {
+export function addResourceFromInput(input, kind) {
   const name = input.value.trim(), dir = input.dataset.resDir;
   if (!name) return;
   let created = null;
   const res = mutateProcess(proc().id, (x, w) => {
-    const r = findOrCreateResource(w, name, dir);
+    const r = findOrCreateResource(w, name, dir, kind);
     if (r.created) created = r.resource;
     const s = editing(x);
     s.links = addLink(s.links, r.resource.id, dir);
@@ -283,3 +281,42 @@ export function trapFocus(e) {
 }
 
 export { deleteStep };
+
+/* ---------- Autocomplete sources ---------- */
+
+const ROLE_ITEMS = () => roleNames(S.workspace).map(n => ({ value: n, label: n, icon: 'users' }));
+registerCombo('role', {
+  items: ROLE_ITEMS,
+  create: (input, q) => [{ label: `„${q}“ als neue Rolle übernehmen`, data: null }],
+  pick(input, item) {
+    input.value = item ? item.label : input.value.trim();
+    // Step fields commit on change; dialog fields just keep the value.
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+});
+
+registerCombo('res', {
+  items(input) {
+    const p = proc(), s = p?.steps.find(x => x.id === S.editing), dir = input.dataset.resDir;
+    const have = new Set((s?.links || []).filter(l => l.direction === dir).map(l => l.resourceId));
+    // Fitting kinds first: data for inputs/outputs, systems and tools for „uses“.
+    const fits = r => dir === 'uses' ? r.kind !== 'data' : r.kind === 'data';
+    return S.workspace.resources
+      .filter(r => LINKABLE_KINDS.includes(r.kind) && !have.has(r.id))
+      .sort((a, b) => fits(b) - fits(a))
+      .map(r => ({ value: r.id, label: r.name, sub: RESOURCE_KINDS[r.kind], icon: kindIcon(r.kind) }));
+  },
+  create(input, q) {
+    return input.dataset.resDir === 'uses'
+      ? [{ label: `„${q}“ als System / Software anlegen`, data: 'software' }, { label: `„${q}“ als Hilfsmittel / Gerät anlegen`, data: 'resource' }]
+      : [{ label: `„${q}“ als Daten / Dokument anlegen`, data: 'data' }];
+  },
+  pick(input, item, kind) {
+    if (item) {
+      const dir = input.dataset.resDir;
+      mutateProcess(proc().id, x => { const s = editing(x); s.links = addLink(s.links, item.value, dir); }, { label: `„${item.label}“ zugeordnet`, rerender: false });
+      render();
+      const next = $('#res-add-' + dir); if (next) { next.value = ''; next.focus(); }
+    } else addResourceFromInput(input, kind || undefined);
+  }
+});

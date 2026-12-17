@@ -11,7 +11,56 @@ export const KINDS = { input: 'Auslöser', activity: 'Aktivität', goal: 'Ergebn
 export const RESOURCE_KINDS = { role: 'Rolle / Team', software: 'System / Software', data: 'Daten / Dokument', resource: 'Hilfsmittel / Gerät' };
 /** Kinds that are linked to steps (roles are assigned via the owner field). */
 export const LINKABLE_KINDS = ['data', 'software', 'resource'];
-export const nameKey = v => String(v ?? '').trim().toLocaleLowerCase('de');
+/**
+ * Comparison key for names: case, accents, spaces and punctuation are ignored,
+ * so „ERP-System“, „erp system“ and „ERP System“ count as the same entry.
+ */
+export const nameKey = v => String(v ?? '').toLocaleLowerCase('de').replace(/ß/g, 'ss').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 3) return Math.max(a.length, b.length);
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Ranks existing names against what the user typed.
+ * match: exact (same key), prefix, word (a word starts with the input), contains,
+ * similar (likely typo, e.g. „Buchaltung“ for „Buchhaltung“).
+ */
+export function rankMatches(query, items, label = x => x) {
+  const q = nameKey(query);
+  const words = String(query).toLocaleLowerCase('de').split(/\s+/).map(nameKey).filter(Boolean);
+  const out = [];
+  for (const item of items) {
+    const text = label(item), k = nameKey(text);
+    if (!k) continue;
+    let match = null, score = 0;
+    if (!q) { match = 'all'; score = 1; }
+    else if (k === q) { match = 'exact'; score = 100; }
+    else if (k.startsWith(q)) { match = 'prefix'; score = 80 + q.length / k.length * 10; }
+    else if (words.length && words.every(w => String(text).toLocaleLowerCase('de').split(/[^\p{L}\p{N}]+/u).some(part => nameKey(part).startsWith(w)))) { match = 'word'; score = 60 + q.length / k.length * 10; }
+    else if (k.includes(q)) { match = 'contains'; score = 40 + q.length / k.length * 10; }
+    else if (q.length >= 4) {
+      const sim = 1 - editDistance(q, k) / Math.max(q.length, k.length);
+      if (sim >= 0.75) { match = 'similar'; score = 20 + sim * 10; }
+    }
+    if (match) out.push({ item, match, score });
+  }
+  return out.sort((a, b) => b.score - a.score || label(a.item).localeCompare(label(b.item), 'de'));
+}
+
+/** Canonical spelling of a role: an existing role with the same key wins. */
+export function canonicalRole(w, name) {
+  const clean = String(name || '').trim(), key = nameKey(clean);
+  if (!key) return clean;
+  return roleNames(w).find(n => nameKey(n) === key) || clean;
+}
 export const DIRECTIONS = { input: 'Input', output: 'Output', both: 'Input & Output', uses: 'Wird genutzt' };
 export const VALUE_CLASSES = { unrated: 'Nicht eingestuft', value: 'Wertschöpfend', support: 'Unterstützend', waste: 'Verschwendung' };
 export const POTENTIALS = { unchecked: 'Nicht bewertet', low: 'Gering', medium: 'Mittel', high: 'Hoch' };
@@ -292,7 +341,7 @@ export function remapIds(processes, resources) {
 export function mergeResources(workspace, processes, resources) {
   const map = new Map();
   for (const r of resources) {
-    const existing = workspace.resources.find(x => x.kind === r.kind && x.name.trim().toLocaleLowerCase('de') === r.name.trim().toLocaleLowerCase('de'));
+    const existing = workspace.resources.find(x => x.kind === r.kind && nameKey(x.name) === nameKey(r.name));
     if (existing) map.set(r.id, existing.id);
     else { workspace.resources.push(r); map.set(r.id, r.id); }
   }
