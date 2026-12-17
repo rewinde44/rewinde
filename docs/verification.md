@@ -4,7 +4,7 @@ Version 1.2.0 · Stand: 17. Dezember 2026.
 
 ## Automatisierte Prüfungen
 
-`npm test`: **44 Tests bestanden**. Geprüft werden:
+`npm test`: **45 Tests bestanden**. Geprüft werden:
 
 - Layout: Ablauf von links nach rechts ohne Überlappungen, eigene Bahnen für lange Verbindungen, Prüfung frei gesetzter Positionen.
 - Prozessmodell mit genau einem Ergebnis, Rückwärtsverkettung (Vorgänger ergänzen, dazwischen einfügen, entfernen mit Neuverbindung) und kreisfreien Verbindungen.

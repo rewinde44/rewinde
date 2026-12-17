@@ -50,8 +50,8 @@ export function analysisView(p, a) {
         <header class="card-head"><h2>${icon('sliders')}Was wäre, wenn …?</h2><span class="muted small">Szenario-Rechner · verändert keine Daten</span></header>
         <div class="scenario-grid">
           <div class="levers">
-            ${lever('automation', 'Automatisierungspotenzial umsetzen', `Hoch ${AUTOMATION_FACTOR.high * 100} %, mittel ${AUTOMATION_FACTOR.medium * 100} %, gering ${AUTOMATION_FACTOR.low * 100} % der Bearbeitungszeit`)}
-            ${lever('waitReduction', 'Liegezeiten verkürzen', 'z. B. durch feste Bearbeitungsfenster oder Eskalationsregeln')}
+            ${lever('automation', 'Automatisierungspotenzial umsetzen', `Hoch ${AUTOMATION_FACTOR.high * 100} %, mittel ${AUTOMATION_FACTOR.medium * 100} %, gering ${AUTOMATION_FACTOR.low * 100} % der Bearbeitungszeit${unrated(p) ? `. <b class="warn-text">${unrated(p)} von ${p.steps.filter(x => x.kind === 'activity').length} Aktivitäten ohne Bewertung – dort wirkt der Hebel nicht.</b>` : ''}`)}
+            ${lever('waitReduction', 'Liegezeiten verkürzen', 'Verkürzt die Durchlaufzeit. Warten kostet keine Arbeitszeit, daher keine Kostenwirkung.')}
             ${lever('reworkReduction', 'Nacharbeit senken', 'z. B. durch Checklisten und klare Eingangskriterien')}
             <label class="switch"><input type="checkbox" id="lever-removeWaste" data-lever="removeWaste" ${S.scenario.removeWaste ? 'checked' : ''}><span></span>Verschwendung eliminieren</label>
           </div>
@@ -101,6 +101,27 @@ function rolesChart(a) {
   return `<div class="hbars compact">${roles.slice(0, 8).map(r => `<div class="hbar-row static" data-tip="${esc(r.name)}: ${formatDuration(r.minutes)} in ${r.steps} ${r.steps === 1 ? 'Schritt' : 'Schritten'}"><span class="hbar-label">${esc(r.name)}</span><span class="hbar-track"><span class="hbar-seg" style="width:${r.minutes / max * 100}%;background:${r.assigned ? 'var(--cat-1)' : 'var(--c-none)'}"></span><span class="hbar-value">${Math.round(r.minutes / a.effort * 100)} %</span></span></div>`).join('')}</div>`;
 }
 
+/** Activities whose automation potential has not been assessed yet. */
+const unrated = p => p.steps.filter(x => x.kind === 'activity' && x.assessment.potential === 'unchecked').length;
+
+/** Savings per lever, applied one after another so the parts add up to the total. */
+function contributions(p, a) {
+  const sc = S.scenario, order = [
+    ['removeWaste', 'Verschwendung eliminieren', { removeWaste: sc.removeWaste }],
+    ['automation', 'Automatisierung', { automation: sc.automation }],
+    ['reworkReduction', 'Nacharbeit senken', { reworkReduction: sc.reworkReduction }],
+    ['waitReduction', 'Liegezeiten verkürzen', { waitReduction: sc.waitReduction }]
+  ];
+  let levers = {}, prev = a;
+  return order.map(([key, label, part]) => {
+    levers = { ...levers, ...part };
+    const next = analyze(applyScenario(p, levers), S.workspace.resources);
+    const item = { key, label, cost: prev.annualCost - next.annualCost, lead: prev.leadTime - next.leadTime };
+    prev = next;
+    return item;
+  });
+}
+
 function lever(key, label, hint) {
   const v = Math.round(S.scenario[key] * 100);
   return `<label class="lever"><span class="lever-head"><span>${label}</span><output id="out-${key}">${v} %</output></span><input type="range" min="0" max="100" step="5" value="${v}" data-lever="${key}" id="lever-${key}"><small>${hint}</small></label>`;
@@ -121,7 +142,8 @@ export function scenarioResult(p, a) {
     ${row('Flusseffizienz', a.flowEfficiency || 0, b.flowEfficiency || 0, fmt.pct, 'higher')}
     ${a.runs ? row('Kosten pro Jahr', a.annualCost, b.annualCost, fmt.money) : ''}
   </div>
-  ${a.runs ? `<div class="savings"><span>Mögliche Entlastung</span><strong>${fmt.money(savedCost)}</strong><small>bzw. ${fmt.num(savedHours)} Arbeitsstunden pro Jahr${savedHours >= 1600 ? ` (≈ ${fmt.num(savedHours / 1600, 1)} Vollzeitstellen)` : ''}</small></div>` : `<p class="note">${icon('info')}Mit einer <button type="button" class="link-btn" data-action="process-settings">Häufigkeit</button> berechnet Rewinde die jährliche Entlastung.</p>`}`;
+  ${a.runs ? `<div class="savings"><span>Mögliche Entlastung</span><strong>${fmt.money(savedCost)}</strong><small>bzw. ${fmt.num(savedHours)} Arbeitsstunden pro Jahr${savedHours >= 1600 ? ` (≈ ${fmt.num(savedHours / 1600, 1)} Vollzeitstellen)` : ''}</small>
+    <ul class="savings-parts">${contributions(p, a).map(c => `<li><span>${c.label}</span><b>${c.key === 'waitReduction' ? (c.lead > 0.5 ? `−${formatDuration(c.lead)} Durchlaufzeit` : '–') : fmt.money(c.cost)}</b></li>`).join('')}</ul></div>` : `<p class="note">${icon('info')}Mit einer <button type="button" class="link-btn" data-action="process-settings">Häufigkeit</button> berechnet Rewinde die jährliche Entlastung.</p>`}`;
 }
 
 export function onScenarioInput(el, final) {

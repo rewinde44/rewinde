@@ -556,6 +556,11 @@ input[type="range"] { width: 100%; accent-color: var(--accent); height: 20px; }
 .savings span { font-size: 12.5px; color: var(--text-2); font-weight: 600; }
 .savings strong { font-size: 26px; color: var(--ok); letter-spacing: -.02em; }
 .savings small { color: var(--text-2); }
+.savings-parts { list-style: none; margin: 10px 0 0; padding: 10px 0 0; border-top: 1px solid color-mix(in srgb, var(--ok) 25%, transparent); display: grid; gap: 3px; }
+.savings-parts li { display: flex; justify-content: space-between; gap: 12px; font-size: 12.5px; }
+.savings-parts li span { font-weight: 500; }
+.savings-parts li b { font-weight: 650; color: var(--text); font-variant-numeric: tabular-nums; }
+.lever .warn-text { color: var(--warn); font-weight: 600; }
 .maturity-value { font-weight: 700; font-size: 18px; }
 .todo { margin: 0; padding-left: 18px; columns: 2; column-gap: 28px; }
 .todo li { margin: 0 0 6px; font-size: 13px; break-inside: avoid; }
