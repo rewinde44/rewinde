@@ -25,6 +25,7 @@ Rewinde wurde von einem Dokumentationswerkzeug zu einer Prozessanalyse-Anwendung
 - Plausible Arten: Rolle / Team, System / Software, Daten / Dokument, Hilfsmittel / Gerät – mit Erklärung im Eintragsdialog.
 - Einfachere Eingabe im Schritt: drei Felder „Eingehende Daten“, „Ergebnis“ und „Genutzte Systeme & Hilfsmittel“; Name tippen und Enter drücken verknüpft Vorhandenes oder legt es passend an. Vorschläge aus Vorgängern und Nachfolgern mit einem Klick.
 - Reiterleiste im Schrittfenster ohne überflüssige Scrollleiste.
+- Auch bei vielen Rollen übersichtlich: unter „Verantwortlich“ höchstens drei häufige Rollen des Prozesses (lange Namen gekürzt, voller Name als Hinweis) und „Alle Rollen“ für die vollständige, filterbare Liste.
 - „Was wäre, wenn …?“: Die mögliche Entlastung wird je Hebel aufgeschlüsselt. Liegezeiten verkürzen die Durchlaufzeit (ohne Kostenwirkung), und nicht bewertete Aktivitäten beim Automatisierungspotenzial werden angezeigt.
 
 ## Mögliche nächste Schritte

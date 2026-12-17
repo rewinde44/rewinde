@@ -100,20 +100,26 @@ function afterPanel(p, s) {
 
 /* ---------- Tabs ---------- */
 
-/** One-click choice of the roles already responsible in this process. */
+const QUICK_ROLES = 3;
+/** One-click choice of the roles used most in this process; the full list stays in the input's suggestions. */
 function ownerChips(p, s) {
   const counts = new Map();
   for (const x of p.steps) { const k = nameKey(x.owner); if (k && k !== nameKey(s.owner)) counts.set(k, { name: x.owner.trim(), n: (counts.get(k)?.n || 0) + 1 }); }
-  const top = [...counts.values()].sort((a, b) => b.n - a.n).slice(0, 5);
-  return top.length ? `<span class="quick-chips">${top.map(r => `<button type="button" class="chip-btn" data-action="set-step-field" data-id="${s.id}" data-field="owner" data-value="${esc(r.name)}">${icon('users')}${esc(r.name)}</button>`).join('')}</span>` : '';
+  const top = [...counts.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'de')).slice(0, QUICK_ROLES);
+  const total = roleNames(S.workspace).filter(n => nameKey(n) !== nameKey(s.owner)).length;
+  if (!top.length && !total) return '';
+  return `<div class="quick-chips owner-chips">${top.length ? '<small class="muted">Häufig im Prozess:</small>' : ''}${top.map(r => `<button type="button" class="chip-btn" data-action="set-step-field" data-id="${s.id}" data-field="owner" data-value="${esc(r.name)}" data-tip="${esc(r.name)}">${icon('users')}<span>${esc(r.name)}</span></button>`).join('')}${total > top.length ? `<button type="button" class="link-btn small" data-action="owner-pick">Alle Rollen (${total})</button>` : ''}</div>`;
 }
 
 function detailsTab(p, s) {
   const canBeInput = s.kind !== 'goal' && !predecessors(p, s.id).length;
-  return `<div class="form-grid">
-    ${field('Verantwortlich', `<input ${bind(s, 'owner', 'text-change')} value="${esc(s.owner)}" maxlength="200" list="owner-roles" autocomplete="off" placeholder="Rolle oder Team wählen oder eingeben">${datalist('owner-roles', roleNames(S.workspace))}${ownerChips(p, s)}`, 'Neue Rollen landen automatisch im Verzeichnis „Systeme & Daten“.')}
-    ${canBeInput ? group('Art des Schritts', segmented(s, 'kind', { input: KINDS.input, activity: KINDS.activity }, s.kind, 'Art des Schritts'), s.kind === 'input' ? 'Ein Auslöser ist das Ereignis, mit dem der Prozess beginnt.' : 'Hat dieser Schritt keine Voraussetzungen mehr, ist er vermutlich der Auslöser.') : '<div></div>'}
-  </div>
+  return `<div class="field owner-field">
+      <label class="field-label" for="f-owner">Verantwortlich</label>
+      <input ${bind(s, 'owner', 'text-change')} value="${esc(s.owner)}" maxlength="200" list="owner-roles" autocomplete="off" placeholder="Rolle oder Team wählen oder eingeben">${datalist('owner-roles', roleNames(S.workspace))}
+      ${ownerChips(p, s)}
+      <small class="hint">Neue Rollen landen automatisch im Verzeichnis „Systeme & Daten“.</small>
+    </div>
+    ${canBeInput ? group('Art des Schritts', segmented(s, 'kind', { input: KINDS.input, activity: KINDS.activity }, s.kind, 'Art des Schritts'), s.kind === 'input' ? 'Ein Auslöser ist das Ereignis, mit dem der Prozess beginnt.' : 'Hat dieser Schritt keine Voraussetzungen mehr, ist er vermutlich der Auslöser.') : ''}
   ${field('Beschreibung', `<textarea ${bind(s, 'description')} rows="6" maxlength="10000" placeholder="Was wird getan, und woran erkennt man, dass es erledigt ist?">${esc(s.description)}</textarea>`)}
   ${field('Notizen & offene Fragen', `<textarea ${bind(s, 'notes')} rows="4" maxlength="10000" placeholder="Sonderfälle, Probleme, Ideen">${esc(s.notes)}</textarea>`)}`;
 }
@@ -193,6 +199,13 @@ export function closeEditor() {
   if (node) { node.focus({ preventScroll: true }); scrollToStep(id); }
 }
 on('close-editor', closeEditor);
+/** Opens the browser's suggestion list of all roles (falls back to focusing the field). */
+on('owner-pick', () => {
+  const input = $('#f-owner');
+  if (!input) return;
+  input.focus();
+  try { input.showPicker?.(); } catch { /* not supported for this input in every browser */ }
+});
 on('editor-tab', el => { S.editTab = el.dataset.value; render(); $('#etab-' + el.dataset.value)?.focus(); });
 
 export function addBeforeFromEditor() {
