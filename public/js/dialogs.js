@@ -1,10 +1,12 @@
 // Dialogs and workspace-level actions.
 import { S, on, mutate, mutateProcess, navigate, render, currentProcess, hrefFor, undo, dispatch } from './core.js';
-import { newProcess, duplicateProcess, remapIds, mergeResources, normalizeWorkspace, uid, RESOURCE_KINDS, PERIODS, goalOf, SCHEMA_VERSION } from './domain.js';
+import { newProcess, duplicateProcess, remapIds, mergeResources, normalizeWorkspace, uid, RESOURCE_KINDS, PERIODS, goalOf, SCHEMA_VERSION, roleNames, ensureRole, renameOwner, unlistedRoles, nameKey } from './domain.js';
 import { TEMPLATES, demoWorkspace } from './templates.js';
 import { documentationFile, documentationMarkup, reportStyles, csvFile, diagramSvg, bpmnFile, processJson, workspaceJson, slug } from './reports.js';
 import { privacyContent } from './privacy.js';
-import { esc, icon, btn, openModal, closeModal, modalHead, confirmDialog, toast, download, $, $$ } from './ui.js';
+import { esc, icon, btn, openModal, closeModal, modalHead, confirmDialog, toast, download, datalist, RESOURCE_ICON, $, $$ } from './ui.js';
+
+const ownerInput = value => `<input name="owner" maxlength="200" value="${esc(value)}" list="owner-roles" autocomplete="off" placeholder="Rolle oder Team">${datalist('owner-roles', roleNames(S.workspace))}`;
 import { resourceUsage } from './view-pages.js';
 
 /* ---------- New process ---------- */
@@ -24,7 +26,7 @@ function newProcessDialog() {
         <label class="field span-2"><span class="field-label">Name des Prozesses</span><input name="title" required maxlength="200" value="${esc(preset?.title || '')}" placeholder="z. B. Kundenauftrag abwickeln" autofocus></label>
         ${tpl ? '' : `<label class="field span-2"><span class="field-label">Gewünschtes Ergebnis</span><input name="goal" required maxlength="200" placeholder="z. B. Der Kunde hat die bestellte Ware erhalten"><small class="hint">Formuliere einen überprüfbaren Endzustand. Davon ausgehend fragst du rückwärts nach den Voraussetzungen.</small></label>`}
         <label class="field"><span class="field-label">Bereich</span><input name="category" maxlength="100" value="${esc(preset?.category || '')}" placeholder="z. B. Vertrieb"></label>
-        <label class="field"><span class="field-label">Prozessverantwortung</span><input name="owner" maxlength="200" value="${esc(preset?.owner || '')}" placeholder="Rolle oder Person"></label>
+        <label class="field"><span class="field-label">Prozessverantwortung</span>${ownerInput(preset?.owner || '')}</label>
       </div>
       ${tpl ? `<p class="note">${icon('info')}Die Vorlage enthält ${preset.steps.length} Schritte${preset.steps.some(s => s.minutes) ? ' mit fiktiven Beispielwerten für Zeiten und Bewertungen' : ''}. Passe sie an deinen Prozess an.</p>` : ''}
       <span class="form-error" role="alert"></span>
@@ -53,6 +55,7 @@ export function submitNewProcess(form) {
       created = process;
     } else created = newProcess({ title, goal, category: String(f.category || '').trim() || 'Allgemein', owner: String(f.owner || '').trim() });
     w.processes.unshift(created);
+    ensureRole(w, created.owner);
   }, { label: 'Prozess angelegt', rerender: false });
   if (!res.ok) return;
   closeModal();
@@ -62,17 +65,22 @@ export function submitNewProcess(form) {
 
 /* ---------- Process settings ---------- */
 
-on('process-settings', () => {
-  const p = currentProcess();
+/** The process an action refers to: the one named by data-id (sidebar) or the open one. */
+const targetProcess = el => (el?.dataset?.id && S.workspace.processes.find(x => x.id === el.dataset.id)) || currentProcess();
+let exportTarget = null;
+const exportProcess = () => S.workspace.processes.find(x => x.id === exportTarget) || currentProcess();
+
+on('process-settings', el => {
+  const p = targetProcess(el);
   if (!p) return;
   const goal = goalOf(p);
   openModal(`${modalHead('Prozesseinstellungen')}
-    <form id="process-settings-form" class="modal-body" novalidate>
+    <form id="process-settings-form" class="modal-body" data-id="${p.id}" novalidate>
       <div class="form-grid">
         <label class="field span-2"><span class="field-label">Name</span><input name="title" required maxlength="200" value="${esc(p.title)}"></label>
         <label class="field span-2"><span class="field-label">Ergebnis</span><input name="goal" maxlength="200" value="${esc(goal.title)}"></label>
         <label class="field"><span class="field-label">Bereich</span><input name="category" maxlength="100" value="${esc(p.category)}"></label>
-        <label class="field"><span class="field-label">Prozessverantwortung</span><input name="owner" maxlength="200" value="${esc(p.owner)}"></label>
+        <label class="field"><span class="field-label">Prozessverantwortung</span>${ownerInput(p.owner)}</label>
         <label class="field span-2"><span class="field-label">Zweck & Abgrenzung</span><textarea name="description" rows="3" maxlength="10000" placeholder="Wofür gibt es den Prozess? Wo beginnt und endet er?">${esc(p.description)}</textarea></label>
       </div>
       <div class="section-title">${icon('euro')}Grundlage für Kosten und Potenziale</div>
@@ -87,37 +95,44 @@ on('process-settings', () => {
     <footer class="modal-foot">${btn('Abbrechen', 'close-modal', { cls: 'ghost' })}<button type="submit" form="process-settings-form" class="btn primary">${icon('check')}<span>Übernehmen</span></button></footer>`, { size: 'wide' });
 });
 export function submitProcessSettings(form) {
-  const p = currentProcess(), f = Object.fromEntries(new FormData(form));
+  const p = targetProcess(form), f = Object.fromEntries(new FormData(form));
+  if (!p) return;
   const title = String(f.title).trim();
   if (!title) { form.querySelector('.form-error').textContent = 'Der Name darf nicht leer sein.'; return; }
   const count = Number(f.count || 0), rate = Number(f.hourlyRate || 0);
   if (!Number.isFinite(count) || count < 0 || !Number.isFinite(rate) || rate < 0) { form.querySelector('.form-error').textContent = 'Bitte gültige Zahlen angeben.'; return; }
-  const res = mutateProcess(p.id, x => {
+  const res = mutateProcess(p.id, (x, w) => {
+    ensureRole(w, f.owner);
     Object.assign(x, { title, category: String(f.category).trim() || 'Allgemein', owner: String(f.owner).trim(), description: String(f.description).trim(), hourlyRate: rate, frequency: { count, period: f.period } });
     const g = goalOf(x); if (String(f.goal).trim()) g.title = String(f.goal).trim();
   }, { label: 'Prozesseinstellungen geändert', rerender: false });
   if (res.ok) { closeModal(); render(); toast('Einstellungen übernommen'); }
 }
 
-on('duplicate-process', () => {
-  const p = currentProcess(); let copy;
+on('duplicate-process', el => {
+  const p = targetProcess(el); let copy;
+  if (!p) return;
   closeMenus();
   const res = mutate(w => { copy = duplicateProcess(p); w.processes.unshift(copy); }, { label: 'Prozess dupliziert', rerender: false });
   if (res.ok) { navigate({ view: 'process', id: copy.id }); toast('Prozess dupliziert'); }
 });
-on('delete-process', async () => {
-  const p = currentProcess();
+on('delete-process', async el => {
+  const p = targetProcess(el);
+  if (!p) return;
   closeMenus();
+  const wasOpen = S.route.view === 'process' && S.route.id === p.id;
   if (!await confirmDialog({ title: 'Prozess löschen?', text: `„${esc(p.title)}“ wird mit allen ${p.steps.length} Schritten gelöscht. Gemeinsame Ressourcen bleiben erhalten. Du kannst das direkt danach rückgängig machen.`, confirm: 'Prozess löschen', danger: true })) return;
   const res = mutate(w => { w.processes = w.processes.filter(x => x.id !== p.id); }, { label: `„${p.title}“ gelöscht`, rerender: false });
-  if (res.ok) { navigate({ view: 'home' }); toast(`„${p.title}“ gelöscht`, { action: undo }); }
+  if (res.ok) { if (wasOpen) navigate({ view: 'home' }); else render(); toast(`„${p.title}“ gelöscht`, { action: undo }); }
 });
 export const closeMenus = () => $$('details.menu[open]').forEach(d => d.removeAttribute('open'));
 
 /* ---------- Export ---------- */
 
-on('export', () => {
-  const p = currentProcess();
+on('export', el => {
+  const p = targetProcess(el);
+  if (!p) return;
+  exportTarget = p.id;
   const option = (action, ico, title, text, tag = '') => `<button type="button" class="export-option" data-action="${action}">${icon(ico)}<span><strong>${title}${tag ? ` <em class="pill">${tag}</em>` : ''}</strong><small>${text}</small></span>${icon('download')}</button>`;
   openModal(`${modalHead('Exportieren', esc(p.title))}<div class="modal-body export-list">
     <div class="section-title">Weitergeben</div>
@@ -132,14 +147,17 @@ on('export', () => {
   </div>`);
 });
 const exportDone = () => { closeModal(); toast('Export wurde heruntergeladen'); };
-on('export-report', () => { const p = currentProcess(); download(`${slug(p.title)}-bericht.html`, documentationFile(p, S.workspace.resources), 'text/html;charset=utf-8'); exportDone(); });
-on('export-svg', () => { const p = currentProcess(); download(`${slug(p.title)}.svg`, diagramSvg(p, S.workspace.resources), 'image/svg+xml'); exportDone(); });
-on('export-bpmn', () => { const p = currentProcess(); download(`${slug(p.title)}.bpmn`, bpmnFile(p), 'application/xml'); exportDone(); });
-on('export-csv', () => { const p = currentProcess(); download(`${slug(p.title)}.csv`, csvFile(p, S.workspace.resources), 'text/csv;charset=utf-8'); exportDone(); });
-on('export-json', () => { const p = currentProcess(); download(`${slug(p.title)}.rewinde.json`, processJson(p, S.workspace.resources), 'application/json'); exportDone(); });
-on('export-print', () => { closeModal(); preparePrint(); requestAnimationFrame(() => window.print()); });
+on('export-report', () => { const p = exportProcess(); download(`${slug(p.title)}-bericht.html`, documentationFile(p, S.workspace.resources), 'text/html;charset=utf-8'); exportDone(); });
+on('export-svg', () => { const p = exportProcess(); download(`${slug(p.title)}.svg`, diagramSvg(p, S.workspace.resources), 'image/svg+xml'); exportDone(); });
+on('export-bpmn', () => { const p = exportProcess(); download(`${slug(p.title)}.bpmn`, bpmnFile(p), 'application/xml'); exportDone(); });
+on('export-csv', () => { const p = exportProcess(); download(`${slug(p.title)}.csv`, csvFile(p, S.workspace.resources), 'text/csv;charset=utf-8'); exportDone(); });
+on('export-json', () => { const p = exportProcess(); download(`${slug(p.title)}.rewinde.json`, processJson(p, S.workspace.resources), 'application/json'); exportDone(); });
+let printTarget = null;
+on('export-print', () => { printTarget = exportProcess()?.id || null; closeModal(); preparePrint(); requestAnimationFrame(() => window.print()); });
+window.addEventListener('afterprint', () => { printTarget = null; });
+/** Fills the print area: the process chosen in the export dialog, else the open one (Ctrl+P). */
 export function preparePrint() {
-  const p = currentProcess();
+  const p = S.workspace.processes.find(x => x.id === printTarget) || currentProcess();
   $('#print-root').innerHTML = p ? `<style>${reportStyles}</style><main>${documentationMarkup(p, S.workspace.resources)}</main>` : '';
 }
 on('export-workspace', () => { download(`rewinde-sicherung-${new Date().toISOString().slice(0, 10)}.json`, workspaceJson(S.workspace), 'application/json'); toast('Sicherung wurde heruntergeladen'); });
@@ -190,45 +208,67 @@ on('clear-browser', async () => {
 
 /* ---------- Resources ---------- */
 
-function resourceDialog(r) {
+const KIND_HINT = {
+  role: 'Rollen werden bei „Verantwortlich“ vorgeschlagen. Eine Umbenennung gilt für alle Schritte.',
+  software: 'Anwendungen und IT-Systeme, mit denen gearbeitet wird. Wechsel zwischen Systemen werden als Medienbrüche ausgewertet.',
+  data: 'Informationen, Dokumente oder Datensätze, die in einen Schritt eingehen oder dort entstehen.',
+  resource: 'Arbeitsmittel, Geräte oder Räume, die ein Schritt braucht.'
+};
+function resourceDialog(r, preset = {}) {
   const isNew = !r;
-  r ||= { id: '', name: '', kind: 'data', owner: '', description: '' };
+  r ||= { id: '', name: '', kind: preset.kind || 'data', owner: '', description: '' };
   const uses = isNew ? [] : resourceUsage(r.id);
-  openModal(`${modalHead(isNew ? 'Neuer Eintrag' : 'Eintrag bearbeiten', isNew ? '' : `Verwendet in ${uses.reduce((t, u) => t + u.steps.length, 0)} Schritten · Änderungen gelten überall`)}
+  const count = uses.reduce((t, u) => t + u.steps.length, 0);
+  openModal(`${modalHead(isNew ? 'Neuer Eintrag' : 'Eintrag bearbeiten', isNew ? '' : r.kind === 'role' ? `Verantwortlich für ${count} Schritte` : `Verwendet in ${count} Schritten · Änderungen gelten überall`)}
     <form id="resource-form" class="modal-body" data-id="${r.id}" novalidate>
+      <div class="field"><span class="field-label">Typ</span><div class="kind-pick" role="radiogroup" aria-label="Typ">${Object.entries(RESOURCE_KINDS).map(([k, v]) => `<label class="kind-opt"><input type="radio" name="kind" value="${k}" ${r.kind === k ? 'checked' : ''}><span>${icon(RESOURCE_ICON[k])}<strong>${v}</strong><small>${KIND_HINT[k]}</small></span></label>`).join('')}</div></div>
       <div class="form-grid">
         <label class="field span-2"><span class="field-label">Name</span><input name="name" required maxlength="200" value="${esc(r.name)}" autofocus></label>
-        <label class="field"><span class="field-label">Typ</span><select name="kind">${Object.entries(RESOURCE_KINDS).map(([k, v]) => `<option value="${k}" ${r.kind === k ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-        <label class="field"><span class="field-label">Verantwortung</span><input name="owner" maxlength="200" value="${esc(r.owner)}"></label>
-        <label class="field span-2"><span class="field-label">Beschreibung / Datenstruktur</span><textarea name="description" rows="3" maxlength="10000">${esc(r.description)}</textarea></label>
+        <label class="field span-2"><span class="field-label">Ansprechpartner / Verantwortung <small class="muted">optional</small></span><input name="owner" maxlength="200" value="${esc(r.owner)}" list="owner-roles" autocomplete="off">${datalist('owner-roles', roleNames(S.workspace))}</label>
+        <label class="field span-2"><span class="field-label">Beschreibung <small class="muted">optional</small></span><textarea name="description" rows="3" maxlength="10000" placeholder="Aufgaben, Inhalt oder Datenstruktur">${esc(r.description)}</textarea></label>
       </div>
-      ${uses.length ? `<div class="section-title">Verwendung</div><ul class="usage">${uses.map(u => `<li><a href="${hrefFor({ view: 'process', id: u.p.id })}" data-action="close-modal-link">${esc(u.p.title)}</a><small>${u.steps.map(s => esc(s.title || 'Unbenannt')).join(', ')}</small></li>`).join('')}</ul>` : ''}
+      ${uses.length ? `<div class="section-title">${r.kind === 'role' ? 'Verantwortlich in' : 'Verwendung'}</div><ul class="usage">${uses.map(u => `<li><a href="${hrefFor({ view: 'process', id: u.p.id })}" data-action="close-modal-link">${esc(u.p.title)}</a><small>${u.steps.length ? u.steps.map(s => esc(s.title || 'Unbenannt')).join(', ') : 'Prozessverantwortung'}</small></li>`).join('')}</ul>` : ''}
       <span class="form-error" role="alert"></span>
     </form>
-    <footer class="modal-foot">${isNew ? '' : btn('Löschen', 'delete-resource', { cls: 'ghost danger-text', ico: 'trash', attrs: `data-id="${r.id}"` })}<span class="spacer"></span>${btn('Abbrechen', 'close-modal', { cls: 'ghost' })}<button type="submit" form="resource-form" class="btn primary">${icon('check')}<span>Speichern</span></button></footer>`);
+    <footer class="modal-foot">${isNew ? '' : btn('Löschen', 'delete-resource', { cls: 'ghost danger-text', ico: 'trash', attrs: `data-id="${r.id}"` })}<span class="spacer"></span>${btn('Abbrechen', 'close-modal', { cls: 'ghost' })}<button type="submit" form="resource-form" class="btn primary">${icon('check')}<span>Speichern</span></button></footer>`, { size: 'wide' });
 }
-on('new-resource', () => resourceDialog(null));
-on('edit-resource', el => resourceDialog(S.workspace.resources.find(r => r.id === el.dataset.id)));
+on('new-resource', () => resourceDialog(null, { kind: S.resKind !== 'all' ? S.resKind : 'data' }));
+on('edit-resource', el => { const r = S.workspace.resources.find(x => x.id === el.dataset.id); if (r) resourceDialog(r); });
 export function submitResource(form) {
   const f = Object.fromEntries(new FormData(form)), name = String(f.name).trim();
   if (!name) { form.querySelector('.form-error').textContent = 'Bitte einen Namen angeben.'; return; }
+  if (!Object.hasOwn(RESOURCE_KINDS, f.kind)) { form.querySelector('.form-error').textContent = 'Bitte einen Typ wählen.'; return; }
   const data = { name, kind: f.kind, owner: String(f.owner).trim(), description: String(f.description).trim() };
   const id = form.dataset.id;
+  if (data.kind === 'role' && S.workspace.resources.some(r => r.id !== id && r.kind === 'role' && nameKey(r.name) === nameKey(name))) { form.querySelector('.form-error').textContent = 'Diese Rolle gibt es bereits.'; return; }
+  let renamed = 0;
   const res = mutate(w => {
-    if (id) Object.assign(w.resources.find(r => r.id === id), data);
-    else w.resources.push({ id: uid(), ...data });
+    if (id) {
+      const r = w.resources.find(x => x.id === id);
+      if (r.kind === 'role' && data.kind === 'role' && r.name !== name) renamed = renameOwner(w, r.name, name);
+      Object.assign(r, data);
+    } else w.resources.push({ id: uid(), ...data });
   }, { label: id ? 'Eintrag geändert' : 'Eintrag angelegt', rerender: false });
-  if (res.ok) { closeModal(); render(); toast(id ? 'Eintrag gespeichert' : 'Eintrag angelegt'); }
+  if (res.ok) { closeModal(); render(); toast(renamed ? `Rolle umbenannt – in ${renamed} ${renamed === 1 ? 'Zuordnung' : 'Zuordnungen'} übernommen` : id ? 'Eintrag gespeichert' : 'Eintrag angelegt'); }
 }
 on('delete-resource', async el => {
   const r = S.workspace.resources.find(x => x.id === el.dataset.id);
+  if (!r) return;
   const count = resourceUsage(r.id).reduce((t, u) => t + u.steps.length, 0);
-  if (!await confirmDialog({ title: 'Eintrag löschen?', text: `„${esc(r.name)}“ wird aus dem Verzeichnis${count ? ` und aus ${count} Schritten` : ''} entfernt.`, confirm: 'Löschen', danger: true })) return;
+  const text = r.kind === 'role'
+    ? `„${esc(r.name)}“ wird aus dem Verzeichnis entfernt.${count ? ` In ${count} Schritten bleibt die Rolle als Verantwortung eingetragen.` : ''}`
+    : `„${esc(r.name)}“ wird aus dem Verzeichnis${count ? ` und aus ${count} Schritten` : ''} entfernt.`;
+  if (!await confirmDialog({ title: 'Eintrag löschen?', text, confirm: 'Löschen', danger: true })) return;
   const res = mutate(w => {
     w.resources = w.resources.filter(x => x.id !== r.id);
     for (const p of w.processes) for (const s of p.steps) s.links = s.links.filter(l => l.resourceId !== r.id);
   }, { label: `„${r.name}“ gelöscht` });
   if (res.ok) toast(`„${r.name}“ gelöscht`, { action: undo });
+});
+on('import-roles', () => {
+  let added = 0;
+  const res = mutate(w => { for (const name of unlistedRoles(w)) if (ensureRole(w, name)) added++; }, { label: 'Rollen übernommen' });
+  if (res.ok) toast(`${added} ${added === 1 ? 'Rolle' : 'Rollen'} ins Verzeichnis übernommen`);
 });
 on('res-kind', el => { S.resKind = el.dataset.value; render(); });
 
@@ -285,7 +325,7 @@ export function updatePalette(query) {
     if (match(p.title + ' ' + p.category)) items.push({ title: p.title, sub: 'Prozess · ' + p.category, ico: 'flow', run: () => { closeModal(); navigate({ view: 'process', id: p.id }); } });
     if (q) for (const s of p.steps) if (match(s.title + ' ' + s.owner)) items.push({ title: s.title || 'Unbenannter Schritt', sub: 'Schritt · ' + p.title, ico: 'arrowRight', run: () => { closeModal(); navigate({ view: 'process', id: p.id }); S.selected = s.id; S.editing = s.id; render(); } });
   }
-  if (q) for (const r of S.workspace.resources) if (match(r.name)) items.push({ title: r.name, sub: RESOURCE_KINDS[r.kind], ico: r.kind === 'software' ? 'software' : r.kind === 'data' ? 'database' : 'person', run: () => resourceDialog(r) });
+  if (q) for (const r of S.workspace.resources) if (match(r.name)) items.push({ title: r.name, sub: RESOURCE_KINDS[r.kind], ico: RESOURCE_ICON[r.kind] || 'box', run: () => resourceDialog(r) });
   items.push(...COMMANDS.filter(c => match(c.title)));
   paletteItems = items.slice(0, 30);
   paletteIndex = Math.min(paletteIndex, Math.max(0, paletteItems.length - 1));

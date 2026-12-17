@@ -8,7 +8,7 @@ export const S = {
   selected: null, editing: null, editTab: 'details', quick: null,
   zoom: null, colorBy: 'kind', showCritical: true,
   scenario: { automation: 0.5, waitReduction: 0.25, reworkReduction: 0.5, removeWaste: true },
-  homeQuery: '', homeSort: 'updated', resQuery: '', resKind: 'all', pickerQuery: '', pickerDirection: 'input',
+  homeQuery: '', homeSort: 'updated', resQuery: '', resKind: 'all',
   saveState: 'saved', saveError: '', conflict: false, sidebarOpen: false,
   undo: [], redo: []
 };

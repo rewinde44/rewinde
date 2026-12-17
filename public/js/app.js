@@ -4,8 +4,8 @@ import { createBrowserStore, WORKSPACE_KEY, loadPrefs, savePrefs, emptyWorkspace
 import { parseDuration } from './analysis.js';
 import { esc, icon, btn, iconBtn, $, closeModal, modalClosed, initTooltips, toast, download } from './ui.js';
 import { homeView } from './view-home.js';
-import { processView, processTabs, processActions, afterFlowRender, submitQuick, onFlowChange, nodeKeydown, setZoom, canvasPointerDown, canvasPointerMove, canvasPointerUp, shouldSuppressClick, edgeHover } from './view-process.js';
-import { stepEditor, closeEditor, setStepField, onEditorChange, trapFocus, addBeforeFromEditor } from './view-step.js';
+import { processView, processTabs, afterFlowRender, submitQuick, onFlowChange, nodeKeydown, setZoom, canvasPointerDown, canvasPointerMove, canvasPointerUp, shouldSuppressClick, edgeHover } from './view-process.js';
+import { stepEditor, closeEditor, setStepField, onEditorChange, trapFocus, addBeforeFromEditor, addResourceFromInput } from './view-step.js';
 import { onScenarioInput } from './view-analysis.js';
 import { resourcesView, settingsView } from './view-pages.js';
 import { submitNewProcess, submitProcessSettings, submitResource, handleImport, preparePrint, openPalette, updatePalette, paletteKey, closeMenus } from './dialogs.js';
@@ -38,12 +38,21 @@ function sidebar() {
       ${link('#/einstellungen', 'settings', 'Einstellungen', r.view === 'settings')}
     </nav>
     <div class="nav-section"><span>Prozesse</span><button type="button" class="icon-btn small" data-action="new-process" aria-label="Neuer Prozess" data-tip="Neuer Prozess">${icon('plus')}</button></div>
-    <nav class="nav process-nav" data-keep-scroll="sidebar">${processes.map(p => `<a class="nav-item sub ${r.view === 'process' && r.id === p.id ? 'active' : ''}" href="${hrefFor({ view: 'process', id: p.id })}" title="${esc(p.title)}"><span class="nav-dot"></span><span>${esc(p.title)}</span></a>`).join('') || '<p class="nav-empty">Noch keine Prozesse</p>'}</nav>
+    <nav class="nav process-nav" data-keep-scroll="sidebar">${processes.map(p => processRow(p, r.view === 'process' && r.id === p.id)).join('') || '<p class="nav-empty">Noch keine Prozesse</p>'}</nav>
     <div class="sidebar-foot">
       <div class="local-badge" data-tip="Keine Cloud, kein Konto, kein Tracking">${icon('lock')}<span>Daten bleiben im Browser</span></div>
       <div class="foot-links"><button type="button" class="link-btn" data-action="guide">Anleitung</button><button type="button" class="link-btn" data-action="privacy">Datenschutz</button></div>
     </div>
   </aside>`;
+}
+
+/** One process in the sidebar: link plus its actions, revealed on hover or keyboard focus. */
+function processRow(p, active) {
+  const a = (ico, action, label, cls = '') => `<button type="button" class="proc-act ${cls}" data-action="${action}" data-id="${p.id}" aria-label="${esc(label)}: ${esc(p.title)}" data-tip="${esc(label)}">${icon(ico)}</button>`;
+  return `<div class="proc-row ${active ? 'active' : ''}">
+    <a class="nav-item sub ${active ? 'active' : ''}" href="${hrefFor({ view: 'process', id: p.id })}" title="${esc(p.title)}" ${active ? 'aria-current="page"' : ''}><span class="nav-dot"></span><span>${esc(p.title)}</span></a>
+    <div class="proc-actions">${a('sliders', 'process-settings', 'Prozesseinstellungen')}${a('copy', 'duplicate-process', 'Duplizieren')}${a('download', 'export', 'Exportieren')}${a('trash', 'delete-process', 'Löschen', 'danger')}</div>
+  </div>`;
 }
 
 function crumbs() {
@@ -67,7 +76,6 @@ function topbar() {
       ${iconBtn('search', 'search', 'Suchen (Strg+K)', '', 'only-mobile')}
       ${iconBtn(dark ? 'sun' : 'moon', 'toggle-theme', dark ? 'Helles Design' : 'Dunkles Design')}
       ${iconBtn('help', 'guide', 'Anleitung', '', 'hide-sm')}
-      ${p ? `<span class="topbar-sep"></span>${processActions()}` : ''}
     </div>
   </header>`;
 }
@@ -144,7 +152,6 @@ document.addEventListener('input', e => {
   }
   if (el.dataset.lever) { onScenarioInput(el, false); return; }
   if (el.id === 'quick-input') return;
-  if (el.id === 'picker-search') { S.pickerQuery = el.value; render(); return; }
   if (el.id === 'home-search') { S.homeQuery = el.value; render(); return; }
   if (el.id === 'res-search') { S.resQuery = el.value; render(); return; }
   if (el.id === 'palette-input') updatePalette(el.value);
@@ -203,6 +210,7 @@ document.addEventListener('keydown', e => {
   }
   if (S.editing && !$('#modal').open && trapFocus(e)) return;
   if (e.target.id === 'editor-add-before' && e.key === 'Enter') { e.preventDefault(); addBeforeFromEditor(); return; }
+  if (e.target.dataset?.resDir && e.key === 'Enter') { e.preventDefault(); addResourceFromInput(e.target); return; }
   if (S.editing && e.key === 'Escape' && !$('#modal').open) { e.preventDefault(); closeEditor(); return; }
   if (mod && key === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && key === 'y' && !typing) { e.preventDefault(); redo(); return; }

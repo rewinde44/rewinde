@@ -1,14 +1,14 @@
 // Step editor: a large dialog with predecessors (left), details (centre) and successors (right).
-import { S, on, mutateProcess, render, resourceMap, currentProcess } from './core.js';
-import { predecessors, successors, KINDS, CHARACTERS, RESOURCE_KINDS, DIRECTIONS, linkDirection, setLinkDirection, addPredecessor, connectableSources, uid, ordered } from './domain.js';
+import { S, on, mutateProcess, render, resourceMap, currentProcess, dispatch } from './core.js';
+import { predecessors, successors, KINDS, CHARACTERS, RESOURCE_KINDS, LINKABLE_KINDS, addPredecessor, connectableSources, ordered, roleNames, ensureRole, nameKey, addLink, findOrCreateResource } from './domain.js';
 import { analyze, formatDuration } from './analysis.js';
-import { esc, icon, btn, iconBtn, $ } from './ui.js';
+import { esc, icon, btn, iconBtn, datalist, toast, RESOURCE_ICON, $ } from './ui.js';
 import { stepName, KIND_ICON, placeBefore, deleteStep, scrollToStep } from './view-process.js';
 
 const field = (label, html, hint = '') => `<label class="field"><span class="field-label">${label}</span>${html}${hint ? `<small class="hint">${hint}</small>` : ''}</label>`;
 const group = (label, html, hint = '') => `<div class="field" role="group" aria-label="${esc(label)}"><span class="field-label">${label}</span>${html}${hint ? `<small class="hint">${hint}</small>` : ''}</div>`;
 const bind = (s, f, kind = 'text') => `data-bind="step" data-id="${s.id}" data-field="${f}" data-kind="${kind}" id="f-${f.replace('.', '-')}"`;
-const kindIcon = k => k === 'software' ? 'software' : k === 'data' ? 'database' : 'person';
+const kindIcon = k => RESOURCE_ICON[k] || 'box';
 
 function segmented(s, f, options, current, label) {
   return `<div class="seg wide" role="radiogroup" aria-label="${esc(label)}">${Object.entries(options).map(([v, text]) => `<button type="button" role="radio" aria-checked="${current === v}" data-action="set-step-field" data-id="${s.id}" data-field="${f}" data-value="${v}">${text}</button>`).join('')}</div>`;
@@ -100,16 +100,18 @@ function afterPanel(p, s) {
 
 /* ---------- Tabs ---------- */
 
-function ownersDatalist() {
-  const owners = new Set();
-  for (const p of S.workspace.processes) { if (p.owner.trim()) owners.add(p.owner.trim()); for (const s of p.steps) if (s.owner.trim()) owners.add(s.owner.trim()); }
-  return `<datalist id="owners">${[...owners].sort((x, y) => x.localeCompare(y, 'de')).map(o => `<option value="${esc(o)}">`).join('')}</datalist>`;
+/** One-click choice of the roles already responsible in this process. */
+function ownerChips(p, s) {
+  const counts = new Map();
+  for (const x of p.steps) { const k = nameKey(x.owner); if (k && k !== nameKey(s.owner)) counts.set(k, { name: x.owner.trim(), n: (counts.get(k)?.n || 0) + 1 }); }
+  const top = [...counts.values()].sort((a, b) => b.n - a.n).slice(0, 5);
+  return top.length ? `<span class="quick-chips">${top.map(r => `<button type="button" class="chip-btn" data-action="set-step-field" data-id="${s.id}" data-field="owner" data-value="${esc(r.name)}">${icon('users')}${esc(r.name)}</button>`).join('')}</span>` : '';
 }
 
 function detailsTab(p, s) {
   const canBeInput = s.kind !== 'goal' && !predecessors(p, s.id).length;
   return `<div class="form-grid">
-    ${field('Verantwortlich', `<input ${bind(s, 'owner')} value="${esc(s.owner)}" maxlength="200" list="owners" placeholder="Rolle, Person oder Team">${ownersDatalist()}`)}
+    ${field('Verantwortlich', `<input ${bind(s, 'owner', 'text-change')} value="${esc(s.owner)}" maxlength="200" list="owner-roles" autocomplete="off" placeholder="Rolle oder Team wählen oder eingeben">${datalist('owner-roles', roleNames(S.workspace))}${ownerChips(p, s)}`, 'Neue Rollen landen automatisch im Verzeichnis „Systeme & Daten“.')}
     ${canBeInput ? group('Art des Schritts', segmented(s, 'kind', { input: KINDS.input, activity: KINDS.activity }, s.kind, 'Art des Schritts'), s.kind === 'input' ? 'Ein Auslöser ist das Ereignis, mit dem der Prozess beginnt.' : 'Hat dieser Schritt keine Voraussetzungen mehr, ist er vermutlich der Auslöser.') : '<div></div>'}
   </div>
   ${field('Beschreibung', `<textarea ${bind(s, 'description')} rows="6" maxlength="10000" placeholder="Was wird getan, und woran erkennt man, dass es erledigt ist?">${esc(s.description)}</textarea>`)}
@@ -133,30 +135,47 @@ function timeTab(p, s, a) {
     ${field('Begründung & menschliche Kontrolle', `<textarea ${bind(s, 'assessment.reason')} rows="3" maxlength="10000" placeholder="Was lässt sich vereinfachen? Wo bleibt eine menschliche Entscheidung nötig?">${esc(s.assessment.reason)}</textarea>`)}` : `<p class="note">${icon('info')}${s.kind === 'goal' ? 'Das Ergebnis beschreibt den Zielzustand. Wertbeitrag und Potenzial bewertest du bei den Aktivitäten.' : 'Ein Auslöser ist ein Ereignis. Wertbeitrag und Potenzial bewertest du bei den Aktivitäten.'}</p>`}`;
 }
 
+const SECTIONS = [
+  { dir: 'input', title: 'Eingehende Daten & Dokumente', ico: 'database', placeholder: 'z. B. Rechnung, Antrag, Kundendaten', empty: 'Was wird für diesen Schritt benötigt?' },
+  { dir: 'output', title: 'Ergebnis / erzeugt', ico: 'sparkle', placeholder: 'z. B. Freigabe, Bescheid, Datensatz', empty: 'Was entsteht oder ändert sich?' },
+  { dir: 'uses', title: 'Genutzte Systeme & Hilfsmittel', ico: 'software', placeholder: 'z. B. ERP, E-Mail, Scanner', empty: 'Womit wird gearbeitet?' }
+];
+
+/** Suggestions per section: what neighbours produce, consume or use, then what this process already uses. */
+function suggestionsFor(p, s, dir) {
+  // Skip everything this step already has, in any direction (an own output is no input suggestion).
+  const rm = resourceMap(), have = new Set(s.links.map(l => l.resourceId));
+  const from = (steps, d) => steps.flatMap(x => x.links.filter(l => l.direction === d).map(l => l.resourceId));
+  const ids = dir === 'input' ? from(predecessors(p, s.id), 'output')
+    : dir === 'output' ? from(successors(p, s.id), 'input')
+    : [...from([...predecessors(p, s.id), ...successors(p, s.id)], 'uses'), ...from(p.steps, 'uses')];
+  if (dir !== 'uses') ids.push(...from(p.steps, dir === 'input' ? 'output' : 'input'));
+  const out = [];
+  for (const id of ids) {
+    const r = rm.get(id);
+    if (r && LINKABLE_KINDS.includes(r.kind) && !have.has(id) && !out.includes(r)) out.push(r);
+  }
+  return out.slice(0, 4);
+}
+
 function resourcesTab(p, s) {
   const rm = resourceMap();
-  const ids = [...new Set(s.links.map(l => l.resourceId))];
-  const q = S.pickerQuery.trim().toLocaleLowerCase('de');
-  const matches = q ? S.workspace.resources.filter(r => !ids.includes(r.id) && (r.name + ' ' + r.owner).toLocaleLowerCase('de').includes(q)).slice(0, 8) : [];
-  const exact = S.workspace.resources.some(r => r.name.trim().toLocaleLowerCase('de') === q);
-  const suggestions = !q ? S.workspace.resources.filter(r => !ids.includes(r.id) && p.steps.some(x => x.links.some(l => l.resourceId === r.id))).slice(0, 6) : [];
-  const row = r => `<button type="button" class="pick-row" data-action="link-resource" data-id="${r.id}">${icon(kindIcon(r.kind))}<span><strong>${esc(r.name)}</strong><small>${esc(RESOURCE_KINDS[r.kind])}</small></span>${icon('plus')}</button>`;
-  return `<div class="form-grid res-grid">
-    <div>
-      <div class="section-title">Zugeordnet</div>
-      <div class="linked-list">${ids.map(id => {
-        const r = rm.get(id);
-        return `<div class="linked-row"><span class="linked-icon">${icon(kindIcon(r.kind))}</span><button type="button" class="linked-name" data-action="edit-resource" data-id="${r.id}" data-tip="Eintrag bearbeiten"><strong>${esc(r.name)}</strong><small>${esc(RESOURCE_KINDS[r.kind])}</small></button>
-          <select aria-label="Verwendung von ${esc(r.name)}" data-action-change="link-direction" data-id="${r.id}" data-step="${s.id}" id="dir-${r.id}">${Object.entries(DIRECTIONS).map(([k, v]) => `<option value="${k}" ${linkDirection(s.links, r.id) === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
-          ${iconBtn('close', 'unlink-resource', `${r.name} entfernen`, `data-id="${r.id}"`)}</div>`;
-      }).join('') || `<div class="empty-mini">${icon('box')}<span>Welche Daten gehen ein, was entsteht, welche Systeme werden genutzt?</span></div>`}</div>
-    </div>
-    <div class="picker">
-      <div class="picker-head"><span class="field-label">Hinzufügen als</span><div class="seg" role="radiogroup" aria-label="Verwendung">${Object.entries(DIRECTIONS).map(([k, v]) => `<button type="button" role="radio" aria-checked="${S.pickerDirection === k}" data-action="picker-direction" data-value="${k}">${v}</button>`).join('')}</div></div>
-      <div class="search-input">${icon('search')}<input id="picker-search" value="${esc(S.pickerQuery)}" placeholder="Suchen oder neu anlegen …" autocomplete="off" aria-label="Systeme und Daten suchen oder neu anlegen"></div>
-      <div class="pick-list">${matches.map(row).join('')}${q && !exact ? `<div class="pick-create"><span>„${esc(S.pickerQuery.trim())}“ neu anlegen als</span>${Object.entries(RESOURCE_KINDS).map(([k, v]) => `<button type="button" class="chip-btn" data-action="create-resource" data-kind="${k}">${icon(kindIcon(k))}${v.split(' / ')[0]}</button>`).join('')}</div>` : ''}${!q && suggestions.length ? `<small class="muted">In diesem Prozess verwendet:</small>${suggestions.map(row).join('')}` : ''}</div>
-    </div>
-  </div>`;
+  const names = S.workspace.resources.filter(r => LINKABLE_KINDS.includes(r.kind));
+  return `<p class="muted small res-intro">Tippe einen Namen und drücke Enter: Vorhandene Einträge werden verknüpft, neue automatisch im Verzeichnis angelegt.</p>
+  ${SECTIONS.map(sec => {
+    const linked = s.links.filter(l => l.direction === sec.dir).map(l => rm.get(l.resourceId)).filter(Boolean);
+    const sugg = suggestionsFor(p, s, sec.dir);
+    const options = names.filter(r => sec.dir === 'uses' ? r.kind !== 'data' : r.kind === 'data').map(r => r.name);
+    return `<section class="res-section" aria-label="${esc(sec.title)}">
+      <h4>${icon(sec.ico)}${sec.title}${linked.length ? ` <span class="count">${linked.length}</span>` : ''}</h4>
+      <div class="token-box">
+        ${linked.map(r => `<span class="token" data-kind="${r.kind}"><button type="button" class="token-name" data-action="edit-resource" data-id="${r.id}" data-tip="${esc(RESOURCE_KINDS[r.kind])} · bearbeiten">${icon(kindIcon(r.kind))}${esc(r.name)}</button><button type="button" class="token-x" data-action="unlink-resource" data-id="${r.id}" data-dir="${sec.dir}" aria-label="${esc(r.name)} entfernen">${icon('close')}</button></span>`).join('')}
+        <input id="res-add-${sec.dir}" class="token-input" data-res-dir="${sec.dir}" list="res-list-${sec.dir}" maxlength="200" autocomplete="off" placeholder="${linked.length ? 'Weitere hinzufügen …' : esc(sec.placeholder)}" aria-label="${esc(sec.title)} hinzufügen">
+        ${datalist(`res-list-${sec.dir}`, [...new Set(options)])}
+      </div>
+      ${sugg.length ? `<div class="quick-chips"><small class="muted">${linked.length ? 'Vorschläge:' : sec.empty}</small>${sugg.map(r => `<button type="button" class="chip-btn" data-action="link-resource" data-id="${r.id}" data-dir="${sec.dir}">${icon('plus')}${esc(r.name)}</button>`).join('')}</div>` : ''}
+    </section>`;
+  }).join('')}`;
 }
 
 /* ---------- Actions ---------- */
@@ -168,7 +187,7 @@ export function closeEditor() {
   if (!S.editing) return;
   const id = S.editing;
   document.activeElement?.blur?.(); // commit a pending field
-  S.editing = null; S.pickerQuery = '';
+  S.editing = null;
   render();
   const node = document.querySelector(`.node-main[data-id="${id}"]`);
   if (node) { node.focus({ preventScroll: true }); scrollToStep(id); }
@@ -190,42 +209,46 @@ on('editor-add-before', addBeforeFromEditor);
 on('set-step-field', el => setStepField(el.dataset.id, el.dataset.field, el.dataset.value));
 export function setStepField(id, path, value, { key } = {}) {
   const p = proc();
-  return mutateProcess(p.id, x => {
+  return mutateProcess(p.id, (x, w) => {
     const s = x.steps.find(z => z.id === id);
     if (!s) throw new Error('Schritt nicht gefunden.');
     if (path.startsWith('assessment.')) s.assessment[path.slice(11)] = value;
+    else if (path === 'owner') { s.owner = String(value).trim(); ensureRole(w, s.owner); }
     else s[path] = value;
   }, { label: 'Schritt bearbeitet', key });
 }
 
 on('link-resource', el => {
-  mutateProcess(proc().id, x => { const s = editing(x); s.links = setLinkDirection(s.links, el.dataset.id, S.pickerDirection); }, { label: 'Zuordnung hinzugefügt' });
-  S.pickerQuery = ''; render(); $('#picker-search')?.focus();
+  const dir = el.dataset.dir || 'uses';
+  mutateProcess(proc().id, x => { const s = editing(x); s.links = addLink(s.links, el.dataset.id, dir); }, { label: 'Zuordnung hinzugefügt' });
+  $('#res-add-' + dir)?.focus();
 });
-on('create-resource', el => {
-  const name = S.pickerQuery.trim().slice(0, 200);
+/** Enter in a section input: link an existing entry by name or create it. */
+export function addResourceFromInput(input) {
+  const name = input.value.trim(), dir = input.dataset.resDir;
   if (!name) return;
-  const id = uid();
-  mutateProcess(proc().id, (x, w) => {
-    w.resources.push({ id, name, kind: el.dataset.kind, owner: '', description: '' });
+  let created = null;
+  const res = mutateProcess(proc().id, (x, w) => {
+    const r = findOrCreateResource(w, name, dir);
+    if (r.created) created = r.resource;
     const s = editing(x);
-    s.links = setLinkDirection(s.links, id, S.pickerDirection);
-  }, { label: `„${name}“ angelegt`, rerender: false });
-  S.pickerQuery = ''; render(); $('#picker-search')?.focus();
-});
+    s.links = addLink(s.links, r.resource.id, dir);
+  }, { label: `„${name}“ zugeordnet`, rerender: false });
+  if (!res.ok) return;
+  render();
+  const next = $('#res-add-' + dir);
+  if (next) { next.value = ''; next.focus(); }
+  if (created) toast(`„${created.name}“ als ${RESOURCE_KINDS[created.kind]} angelegt`, { action: () => dispatch('edit-resource', { dataset: { id: created.id } }), actionLabel: 'Typ ändern' });
+}
 on('unlink-resource', el => {
-  mutateProcess(proc().id, x => { const s = editing(x); s.links = s.links.filter(l => l.resourceId !== el.dataset.id); }, { label: 'Zuordnung entfernt' });
+  const dir = el.dataset.dir;
+  mutateProcess(proc().id, x => { const s = editing(x); s.links = s.links.filter(l => !(l.resourceId === el.dataset.id && (!dir || l.direction === dir))); }, { label: 'Zuordnung entfernt' });
 });
-on('picker-direction', el => { S.pickerDirection = el.dataset.value; render(); });
 on('unlink-step', el => {
   mutateProcess(proc().id, x => { x.edges = x.edges.filter(e => !(e.from === el.dataset.from && e.to === (el.dataset.to || S.editing))); }, { label: 'Verbindung gelöst' });
 });
 
 export function onEditorChange(el) {
-  if (el.dataset.actionChange === 'link-direction') {
-    mutateProcess(proc().id, x => { const s = x.steps.find(z => z.id === el.dataset.step); s.links = setLinkDirection(s.links, el.dataset.id, el.value); }, { label: 'Verwendung geändert' });
-    return true;
-  }
   if (el.id === 'editor-link-step' && el.value) {
     mutateProcess(proc().id, x => { x.edges.push({ from: el.value, to: S.editing }); }, { label: 'Vorgänger verbunden' });
     return true;
