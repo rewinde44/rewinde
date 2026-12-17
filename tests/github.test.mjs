@@ -26,9 +26,9 @@ test('GitHub-Paket enthält Quellcode und Punktdateien, aber keine privaten Date
   await prepareGithub(destination, root);
   const entries = await readdir(destination, { recursive: true });
   assert.ok(entries.includes('.gitignore'));
-  assert.equal(await readFile(join(destination, '.github/workflows/ci.yml'), 'utf8'), 'Source: .github/workflows/ci.yml');
+  assert.ok(entries.includes('.node-version'));
   for (const name of ['data', 'outputs', '.env', '.git', 'dist', 'private.txt']) assert.ok(!entries.includes(name), name);
-  assert.equal(await readFile(join(destination, 'public/app.js'), 'utf8'), 'Source: public/app.js');
+  assert.equal(await readFile(join(destination, 'public/js/app.js'), 'utf8'), 'Source: public/js/app.js');
 });
 
 test('GitHub-Paket verweigert unbekannte Zieldateien, ohne diese zu löschen oder Quellen zu überschreiben', async t => {

@@ -1,0 +1,11 @@
+/* Standalone privacy page (datenschutz.html). */
+:root{color-scheme:light dark}
+.privacy-document{margin:0;background:#f5f6fa;font:15px/1.7 system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;color:#1b2433}
+.privacy-page{max-width:780px;margin:40px auto;padding:36px 40px;background:#fff;border:1px solid #e3e7ee;border-radius:16px}
+.privacy-page h1{font-size:28px;letter-spacing:-.02em;margin:18px 0}
+.privacy-page h2{font-size:17px;margin:28px 0 8px}
+.privacy-page a{color:#2f6fed;text-underline-offset:3px}
+.privacy-page p{margin:8px 0 14px}
+@media (prefers-color-scheme:dark){.privacy-document{background:#0f141c;color:#e6e9ef}.privacy-page{background:#161d28;border-color:#263142}.privacy-page a{color:#7aa5ff}}
+@media(max-width:600px){.privacy-page{margin:0;padding:24px 20px;border:0;border-radius:0}.privacy-page h1{font-size:24px}}
+@media print{.privacy-page{border:0;margin:0;max-width:none;padding:0}}
