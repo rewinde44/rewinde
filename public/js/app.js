@@ -72,14 +72,33 @@ function topbar() {
   </header>`;
 }
 
+let shellKey = '';
+/** While the step editor stays open on the same page, only its content is refreshed: no re-built backdrop, no replayed animation. */
+function refreshEditorOnly(p, key) {
+  const current = document.getElementById('editor');
+  if (!current || !p || !S.editing || key !== shellKey) return false;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = stepEditor();
+  const fresh = tmp.querySelector('#editor');
+  if (!fresh) return false;
+  current.setAttribute('style', fresh.getAttribute('style') || '');
+  current.replaceChildren(...fresh.childNodes);
+  return true;
+}
+
 function renderShell() {
   const r = S.route;
   document.body.dataset.view = r.view;
   const p = r.view === 'process' ? currentProcess() : null;
+  const key = `${r.view}|${r.id || ''}|${r.tab || ''}|${S.conflict}`;
+  if (refreshEditorOnly(p, key)) return;
+  const wasOpen = !!document.getElementById('editor');
+  shellKey = key;
   const page = p ? processView(p) : r.view === 'resources' ? resourcesView() : r.view === 'settings' ? settingsView() : homeView();
   document.title = p ? `${p.title} · Rewinde` : r.view === 'resources' ? 'Systeme & Daten · Rewinde' : r.view === 'settings' ? 'Einstellungen · Rewinde' : 'Rewinde · Prozessanalyse';
   $('#app').innerHTML = `${sidebar()}<div class="scrim" data-action="toggle-sidebar"></div><div class="main-col">${topbar()}${S.conflict ? `<div class="banner error" role="alert">${icon('alert')}<span>Der Arbeitsbereich wurde in einem anderen Tab geändert. Weitere Änderungen werden hier nicht gespeichert.</span>${btn('Neu laden', 'reload', { cls: 'secondary small' })}</div>` : ''}<main id="main" tabindex="-1" class="view-${r.view} ${p ? 'tab-' + (r.tab || 'flow') : ''}">${page}</main></div>${p && S.editing ? stepEditor() : ''}`;
   const editorOpen = !!document.getElementById('editor');
+  if (editorOpen && wasOpen) document.querySelectorAll('#editor, .editor-backdrop').forEach(el => el.classList.add('steady'));
   for (const el of document.querySelectorAll('#app > .sidebar, #app > .main-col')) el.inert = editorOpen;
   document.body.classList.toggle('editor-open', editorOpen);
   if (p && (r.tab || 'flow') === 'flow') afterFlowRender(p);
@@ -133,7 +152,8 @@ document.addEventListener('input', e => {
 
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.bind === 'step') { commitField(el); return; }
+  // Commit after the browser has moved focus (Tab), so the re-render keeps focus on the next field.
+  if (el.dataset.bind === 'step') { setTimeout(() => commitField(el), 0); return; }
   if (el.dataset.lever) { onScenarioInput(el, true); return; }
   if (onFlowChange(el) || onEditorChange(el)) return;
   if (el.id === 'home-sort') { S.homeSort = el.value; render(); return; }

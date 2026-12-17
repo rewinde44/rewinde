@@ -430,6 +430,7 @@ main.view-process.tab-flow { flex: none; height: calc(100vh - var(--topbar)); he
 body.editor-open { overflow: hidden; }
 .editor-backdrop { position: fixed; inset: 0; z-index: 60; background: rgb(12 18 28 / .45); backdrop-filter: blur(2px); animation: fade-in .15s ease-out; }
 .editor { position: fixed; z-index: 61; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(1240px, calc(100vw - 48px)); height: min(820px, calc(100dvh - 48px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: 0 30px 80px rgb(10 15 25 / .35); overflow: hidden; outline: none; animation: editor-in .18s ease-out; }
+.editor.steady, .editor-backdrop.steady { animation: none; }
 @keyframes editor-in { from { opacity: 0; transform: translate(-50%, -48%) scale(.98); } }
 @keyframes fade-in { from { opacity: 0; } }
 .editor-head { display: flex; align-items: center; gap: 14px; padding: 14px 14px 14px 20px; border-bottom: 1px solid var(--border); flex: none; }
