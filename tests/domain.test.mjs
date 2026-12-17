@@ -1,71 +1,158 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { seedWorkspace } from '../seed.mjs';
-import { validateWorkspace, newStep, ordered, removeStep, coverage, findings, migrateResourceFlows, verticalLayout } from '../public/domain.js';
+import { demoWorkspace, TEMPLATES } from '../public/js/templates.js';
+import { validateWorkspace, normalizeWorkspace, newProcess, addPredecessor, insertBetween, removeStep, connect, disconnect, connectableSources, ordered, layeredLayout, edgePath, duplicateProcess, remapIds, mergeResources, setLinkDirection, linkDirection, emptyWorkspace, goalOf } from '../public/js/domain.js';
 
-test('Beispielprozess bildet zwei gemeinsame Voraussetzungen ab', () => {
-  const w=seedWorkspace(); assert.equal(validateWorkspace(w),w);
-  const p=w.processes[0]; assert.equal(p.edges.filter(e=>e.to==='s-pay').length,2);
-  assert.equal(coverage(p).percent,100); assert.equal(findings(p).length,0);
-  const order=ordered(p).map(s=>s.id);
-  for(const e of p.edges)assert.ok(order.indexOf(e.from)<order.indexOf(e.to));
+const proc = () => demoWorkspace().processes[0];
+
+test('Beispiele und alle Vorlagen sind gültige Arbeitsbereiche', () => {
+  assert.doesNotThrow(() => validateWorkspace(demoWorkspace()));
+  for (const t of TEMPLATES) { const { process, resources } = t.make(); assert.doesNotThrow(() => validateWorkspace({ schemaVersion: 2, processes: [process], resources })); }
 });
-test('Ein einzelnes Ergebnis ist ein gültiger Start für Rückwärtsverkettung', () => {
-  const w=seedWorkspace(),goal=newStep('Kunde hat die Lieferung erhalten','goal');
-  w.processes[0].steps=[goal];w.processes[0].edges=[];
-  assert.doesNotThrow(()=>validateWorkspace(w));assert.ok(findings(w.processes[0]).some(i=>i.title==='Prozessanfang fehlt'));
+
+test('Rückwärtsverkettung: Vorgänger ergänzen, dazwischen einfügen, entfernen', () => {
+  const w = emptyWorkspace(), p = newProcess({ title: 'Angebot', goal: 'Angebot liegt vor' });
+  w.processes.push(p);
+  const a = addPredecessor(p, goalOf(p).id, 'Preis kalkuliert');
+  const b = addPredecessor(p, goalOf(p).id, 'Machbarkeit geprüft');
+  const c = addPredecessor(p, a.id, 'Anfrage geht ein');
+  assert.equal(predCount(p, goalOf(p).id), 2);
+  validateWorkspace(w);
+  const mid = insertBetween(p, c.id, a.id, 'Daten erfassen');
+  assert.ok(p.edges.some(e => e.from === c.id && e.to === mid.id) && p.edges.some(e => e.from === mid.id && e.to === a.id));
+  assert.ok(!p.edges.some(e => e.from === c.id && e.to === a.id));
+  removeStep(p, mid.id);
+  assert.ok(p.edges.some(e => e.from === c.id && e.to === a.id));
+  assert.throws(() => removeStep(p, goalOf(p).id), /nicht entfernt/);
+  const order = ordered(p).map(s => s.id);
+  for (const e of p.edges) assert.ok(order.indexOf(e.from) < order.indexOf(e.to));
+  assert.ok(b);
 });
-test('Kreise, verwaiste Schritte und unzulässige Ergebnisverbindungen werden abgewiesen', () => {
-  let w=seedWorkspace();w.processes[0].edges.push({from:'s-pay',to:'s-capture'});
-  assert.throws(()=>validateWorkspace(w),/Kreislauf/);
-  w=seedWorkspace();w.processes[0].edges=w.processes[0].edges.filter(e=>e.from!=='s-formal');
-  assert.throws(()=>validateWorkspace(w),/zum finalen Ergebnis/);
-  w=seedWorkspace();w.processes[0].edges.push({from:'s-goal',to:'s-pay'});
-  assert.throws(()=>validateWorkspace(w),/keinen Nachfolger/);
-  w=seedWorkspace();w.processes[0].edges.push({from:'s-capture',to:'s-input'});
-  assert.throws(()=>validateWorkspace(w),/keinen Vorgänger/);
+const predCount = (p, id) => p.edges.filter(e => e.to === id).length;
+
+test('Auslöser wird beim Ergänzen eines Vorgängers zur Aktivität', () => {
+  const p = newProcess({ title: 'X', goal: 'Y' });
+  const t = addPredecessor(p, goalOf(p).id, 'Start'); t.kind = 'input';
+  const n = addPredecessor(p, t.id, 'Früher');
+  assert.equal(t.kind, 'activity'); assert.equal(n.kind, 'input');
 });
-test('Entfernen eines Schrittes erhält die Pfade zum Ziel', () => {
-  const w=seedWorkspace(),p=w.processes[0]; removeStep(p,'s-pay');
-  assert.ok(p.edges.some(e=>e.from==='s-formal'&&e.to==='s-goal'));
-  assert.ok(p.edges.some(e=>e.from==='s-factual'&&e.to==='s-goal'));
-  assert.doesNotThrow(()=>validateWorkspace(w)); assert.throws(()=>removeStep(p,'s-goal'),/nicht entfernt/);
+
+test('Kreise, verwaiste Schritte und unzulässige Verbindungen werden abgewiesen', () => {
+  let p = proc();
+  const [first, second] = ordered(p);
+  assert.throws(() => connect(p, goalOf(p).id, first.id), /Nachfolger|Auslöser/);
+  p = proc();
+  const ids = ordered(p).map(s => s.id);
+  assert.throws(() => connect(p, ids[3], ids[1]), /Kreislauf|Auslöser/);
+  p = proc();
+  const only = p.edges.find(e => p.edges.filter(x => x.from === e.from).length === 1 && p.steps.find(s => s.id === e.from).kind !== 'input');
+  assert.throws(() => disconnect(p, only.from, only.to), /Nachfolger/);
+  assert.ok(!connectableSources(p, second.id).some(s => s.id === goalOf(p).id));
 });
-test('Importe mit fehlenden Ressourcen, doppelten IDs und HTML in IDs werden abgewiesen', () => {
-  let w=seedWorkspace();w.resources=[];assert.throws(()=>validateWorkspace(w),/Ressourcenzuordnung/);
-  w=seedWorkspace();w.processes[1].id=w.processes[0].id;assert.throws(()=>validateWorkspace(w),/IDs müssen eindeutig/);
-  w=seedWorkspace();w.resources[0].id='"><script>';assert.throws(()=>validateWorkspace(w),/IDs müssen eindeutig/);
-  w=seedWorkspace();w.resources[0].kind='__proto__';assert.throws(()=>validateWorkspace(w),/Ressourceneintrag/);
+
+test('Mögliche Vorgänger schließen Nachfolger (Kreise) aus', () => {
+  const p = proc(), [input, scan] = ordered(p);
+  const sources = connectableSources(p, scan.id).map(s => s.id);
+  assert.ok(!sources.includes(input.id), 'bereits verbunden');
+  for (const s of p.steps) if (sources.includes(s.id)) { const q = structuredClone(p); assert.doesNotThrow(() => connect(q, s.id, scan.id)); }
 });
-test('Ein finales Ergebnis und gültige Zeiten sind erforderlich; Angaben können schrittweise ergänzt werden', () => {
-  let w=seedWorkspace();w.processes[0].steps.push(newStep('Zweites Ergebnis','goal'));assert.throws(()=>validateWorkspace(w),/genau ein/);
-  w=seedWorkspace();w.processes[0].steps[0].minutes=-1;assert.throws(()=>validateWorkspace(w),/Dauer/);
-  w=seedWorkspace();w.processes[0].steps[0].owner='';assert.doesNotThrow(()=>validateWorkspace(w));
+
+test('Importe mit fehlenden Ressourcen, doppelten IDs, HTML in IDs und ungültigen Werten werden abgewiesen', () => {
+  let w = demoWorkspace(); w.resources = []; assert.throws(() => validateWorkspace(w), /Ressourcenzuordnung/);
+  w = demoWorkspace(); w.processes[1].id = w.processes[0].id; assert.throws(() => validateWorkspace(w), /IDs/);
+  w = demoWorkspace(); w.resources[0].id = '"><script>'; assert.throws(() => validateWorkspace(w), /IDs/);
+  w = demoWorkspace(); w.resources[0].kind = '__proto__'; assert.throws(() => validateWorkspace(w), /Ressourceneintrag/);
+  w = demoWorkspace(); w.processes[0].steps[1].minutes = -1; assert.throws(() => validateWorkspace(w), /Bearbeitungszeit/);
+  w = demoWorkspace(); w.processes[0].steps[1].reworkRate = 120; assert.throws(() => validateWorkspace(w), /Nacharbeit/);
+  w = demoWorkspace(); w.processes[0].steps[1].value = 'x'; assert.throws(() => validateWorkspace(w), /Wertbeitrag/);
+  w = demoWorkspace(); w.processes[0].frequency.period = 'century'; assert.throws(() => validateWorkspace(w), /Häufigkeit/);
+  w = demoWorkspace(); w.processes[0].steps.push({ ...goalOf(w.processes[0]), id: 'zweites-ziel' }); assert.throws(() => validateWorkspace(w), /genau ein/);
 });
-test('Ressourcen können Input und Output desselben Schrittes sein', () => {
-  const w=seedWorkspace();w.processes[0].steps[0].links.push({resourceId:'r-invoice',direction:'input'});
-  assert.doesNotThrow(()=>validateWorkspace(w));
-  w.processes[0].steps[0].links.push({resourceId:'r-invoice',direction:'input'});
-  assert.throws(()=>validateWorkspace(w),/Ressourcenzuordnung/);
+
+test('Arbeitsbereiche aus Version 0.4 (Schema 1) werden verlustfrei übernommen', () => {
+  const v1 = { schemaVersion: 1, resources: [{ id: 'r-erp', name: 'ERP', kind: 'software', owner: '', description: '' }], processes: [{
+    id: 'p1', title: 'Alt', description: 'Beschreibung', category: 'Finanzen', owner: 'Leitung', status: 'review', updatedAt: '2026-11-06T10:00:00.000Z',
+    steps: [
+      { id: 's1', title: 'Start', kind: 'input', description: '', owner: 'A', input: '', output: 'Beleg liegt vor', notes: '', minutes: 0, status: 'open', links: [], assessment: { potential: 'unchecked', reason: '', character: 'manual' } },
+      { id: 's2', title: 'Prüfen', kind: 'activity', description: 'D', owner: 'B', input: 'Beleg liegt vor', output: '', notes: 'N', minutes: 12, links: [{ resourceId: 'r-erp', direction: 'uses' }], assessment: { potential: 'high', reason: 'Regeln', character: 'rules' } },
+      { id: 's3', title: 'Fertig', kind: 'goal', description: '', owner: '', input: '', output: '', notes: '', minutes: 0, links: [], assessment: { potential: 'unchecked', reason: '', character: 'manual' } }
+    ], edges: [{ from: 's1', to: 's2' }, { from: 's2', to: 's3' }] }] };
+  const snapshot = JSON.stringify(v1);
+  const w = normalizeWorkspace(v1);
+  assert.equal(JSON.stringify(v1), snapshot, 'Eingabe bleibt unverändert');
+  assert.equal(w.schemaVersion, 2);
+  const p = w.processes[0], s2 = p.steps[1];
+  assert.equal(p.status, undefined); assert.equal(s2.input, undefined);
+  assert.equal(s2.minutes, 12); assert.equal(s2.notes, 'N'); assert.equal(s2.assessment.reason, 'Regeln');
+  assert.deepEqual([s2.waitMinutes, s2.reworkRate, s2.value], [0, 0, 'unrated']);
+  assert.deepEqual(p.frequency, { count: 0, period: 'month' });
+  const beleg = w.resources.find(r => r.name === 'Beleg liegt vor');
+  assert.ok(beleg && p.steps[0].links.some(l => l.resourceId === beleg.id && l.direction === 'output') && s2.links.some(l => l.resourceId === beleg.id && l.direction === 'input'));
+  assert.equal(w.resources.filter(r => r.name === 'Beleg liegt vor').length, 1);
 });
-test('Alte Input- und Output-Texte werden ohne Verlust und nur einmal migriert', () => {
-  const w=seedWorkspace(),s=w.processes[0].steps[0];
-  s.input='Bisheriger Input mit Umlauten äöü';s.output='Bisheriger Output';
-  assert.equal(migrateResourceFlows(w),true);
-  assert.equal(s.input,'');assert.equal(s.output,'');
-  assert.ok(s.links.some(l=>l.direction==='input'&&w.resources.find(r=>r.id===l.resourceId).name==='Bisheriger Input mit Umlauten äöü'));
-  assert.ok(s.links.some(l=>l.direction==='output'&&w.resources.find(r=>r.id===l.resourceId).description==='Bisheriger Output'));
-  const snapshot=JSON.stringify(w);assert.equal(migrateResourceFlows(w),false);assert.equal(JSON.stringify(w),snapshot);validateWorkspace(w);
+
+test('Ressourcenverwendung wechselt ohne doppelte Zuordnung', () => {
+  let links = [{ resourceId: 'other', direction: 'uses' }];
+  links = setLinkDirection(links, 'r1', 'both'); assert.equal(linkDirection(links, 'r1'), 'both');
+  links = setLinkDirection(links, 'r1', 'input'); assert.equal(links.length, 2);
+  links = setLinkDirection(links, 'r1', 'uses'); assert.equal(linkDirection(links, 'r1'), 'uses');
+  assert.throws(() => setLinkDirection(links, 'r1', 'x'), /Ungültige/);
 });
-test('Dokumentation verwendet Output-Zuordnungen ohne separate Textfelder', () => {
-  const w=seedWorkspace(),p=w.processes[0],s=p.steps[0];
-  assert.equal(s.output,'');assert.equal(coverage(p).percent,100);
-  s.links=s.links.filter(l=>l.direction!=='output');validateWorkspace(w);assert.ok(findings(p).some(f=>f.step===s.id&&f.text.includes('Output-Zuordnung')));
+
+test('Duplizieren und Import vergeben neue IDs; gleichnamige Ressourcen werden zusammengeführt', () => {
+  const w = demoWorkspace(), p = w.processes[0];
+  const copy = duplicateProcess(p);
+  w.processes.push(copy);
+  assert.doesNotThrow(() => validateWorkspace(w));
+  const used = w.resources.filter(r => p.steps.some(s => s.links.some(l => l.resourceId === r.id)));
+  const { processes, resources } = remapIds([p], used);
+  const before = w.resources.length;
+  mergeResources(w, processes, resources);
+  w.processes.push(processes[0]);
+  assert.equal(w.resources.length, before, 'keine doppelten Einträge');
+  assert.doesNotThrow(() => validateWorkspace(w));
 });
-test('Vertikale Karte erhält Ablauf, parallele Prüfungen und Abstand zwischen Karten', () => {
-  const p=seedWorkspace().processes[0],layout=verticalLayout(p),{pos,nodeHeight,nodeWidth}=layout;
-  for(const e of p.edges)assert.ok(pos[e.to].y>=pos[e.from].y+nodeHeight+60);
-  assert.equal(pos['s-formal'].y,pos['s-factual'].y);
-  assert.ok(Math.abs(pos['s-formal'].x-pos['s-factual'].x)>=nodeWidth+30);
-  assert.ok(pos['s-goal'].y>pos['s-input'].y);
+
+test('Layout: von links nach rechts, Ergebnis zuletzt, keine Überlappung', () => {
+  for (const p of demoWorkspace().processes) {
+    const L = layeredLayout(p, { nodeWidth: 200, nodeHeight: 70, layerGap: 80, nodeGap: 30 });
+    for (const e of p.edges) assert.ok(L.pos[e.to].x >= L.pos[e.from].x + 200 + 80, 'Verbindungen laufen nach rechts');
+    const goal = goalOf(p), last = Math.max(...Object.values(L.pos).map(q => q.layer));
+    assert.equal(L.pos[goal.id].layer, last);
+    for (const s of p.steps.filter(x => x.kind === 'input')) assert.equal(L.pos[s.id].layer, 0);
+    const ids = Object.keys(L.pos);
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const a = L.pos[ids[i]], b = L.pos[ids[j]];
+      assert.ok(Math.abs(a.x - b.x) >= 200 || Math.abs(a.y - b.y) >= 70 + 30 - 0.01, 'Schritte überlappen nicht');
+    }
+    for (const q of Object.values(L.pos)) assert.ok(q.x >= 0 && q.y >= 0 && q.x + 200 <= L.width && q.y + 70 <= L.height);
+  }
+});
+
+test('Layout: lange Verbindungen erhalten eigene Bahnen und laufen nicht durch Schritte', () => {
+  const p = newProcess({ title: 'X', goal: 'Ziel' });
+  const a = addPredecessor(p, goalOf(p).id, 'A');
+  const b = addPredecessor(p, a.id, 'B');
+  const c = addPredecessor(p, b.id, 'C');
+  connect(p, c.id, goalOf(p).id); // überspringt zwei Spalten
+  const W = 200, H = 70, L = layeredLayout(p, { nodeWidth: W, nodeHeight: H });
+  const long = L.edges.find(e => e.from === c.id && e.to === goalOf(p).id);
+  assert.ok(long.points.length > 2, 'Wegpunkte vorhanden');
+  for (const pt of long.points.slice(1, -1)) for (const s of [a, b]) {
+    const q = L.pos[s.id];
+    assert.ok(!(pt.x >= q.x && pt.x <= q.x + W && pt.y >= q.y && pt.y <= q.y + H), 'Bahn liegt außerhalb der Schritte');
+  }
+  assert.match(edgePath(long.points), /^M[\d.]+ [\d.]+ C.* L/);
+  const vertical = layeredLayout(p, { horizontal: false });
+  assert.ok(vertical.pos[goalOf(p).id].y > vertical.pos[c.id].y);
+});
+
+test('Frei platzierte Schritte: Positionen werden geprüft und beim Duplizieren übernommen', () => {
+  const w = demoWorkspace(), p = w.processes[0];
+  p.steps[0].pos = { x: 120, y: -40 };
+  assert.doesNotThrow(() => validateWorkspace(w));
+  w.processes.push(duplicateProcess(p));
+  assert.deepEqual(w.processes.at(-1).steps[0].pos, { x: 120, y: -40 });
+  p.steps[0].pos = { x: 'links', y: 0 }; assert.throws(() => validateWorkspace(w), /Position/);
+  p.steps[0].pos = { x: 1, y: 2, z: 3 }; assert.throws(() => validateWorkspace(w), /Position/);
 });

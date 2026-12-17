@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBrowserStore, WORKSPACE_KEY, emptyWorkspace } from '../public/storage.js';
-import { seedWorkspace } from '../seed.mjs';
+import { createBrowserStore, WORKSPACE_KEY, emptyWorkspace } from '../public/js/storage.js';
+import { demoWorkspace as seedWorkspace } from '../public/js/templates.js';
 
 function fixture() {
   const records=new Map();
@@ -60,23 +60,23 @@ test('Browser: vollständiges Löschen ist auf die Schlüssel der Anwendung begr
 });
 test('Browser: Altformat wird verlustfrei migriert; Löschen eines veralteten Tabs wird abgewiesen',async()=>{
   const {store,storage,locks}=fixture(),w=seedWorkspace();
-  w.processes[0].steps[0].input='Eingang aus Altversion';
+  w.schemaVersion=1;w.processes[0].steps[1].input='Eingang aus Altversion';
   storage.setItem(WORKSPACE_KEY,JSON.stringify({revision:3,workspace:w}));
   const loaded=store.load();
-  assert.ok(loaded.workspace.resources.some(r=>r.description==='Eingang aus Altversion'));
+  assert.ok(loaded.workspace.resources.some(r=>r.name==='Eingang aus Altversion'));
   const other=createBrowserStore(storage,locks);other.load();await other.save(loaded.workspace,3);
   await assert.rejects(store.clear(),/anderen Tab/);
 });
 test('Browser: vollständiger JSON-Export und Wiederimport erhalten alle Prozessangaben und Ressourcen',async()=>{
   const {store}=fixture();store.load();const w=seedWorkspace();
-  const backup=JSON.parse(JSON.stringify({format:'rueckgrat-workspace',workspace:w}));
+  const backup=JSON.parse(JSON.stringify({format:'rewinde-workspace',workspace:w}));
   await store.save(backup.workspace,0);
   assert.deepEqual(store.load().workspace,w);
 });
 test('Browser: ein gültiger, aber zu großer Arbeitsbereich verändert gespeicherte Daten nicht',async()=>{
   const {store}=fixture();store.load();await store.save(seedWorkspace(),0);const previous=store.raw();
   const oversized=emptyWorkspace();
-  for(let i=0;i<250;i++)oversized.resources.push({id:'large-'+i,name:'Daten '+i,kind:'data',owner:'',description:'x'.repeat(10000)});
-  await assert.rejects(store.save(oversized,1),/2 MB/);
+  for(let i=0;i<350;i++)oversized.resources.push({id:'large-'+i,name:'Daten '+i,kind:'data',owner:'',description:'x'.repeat(10000)});
+  await assert.rejects(store.save(oversized,1),/3 MB/);
   assert.equal(store.raw(),previous);
 });

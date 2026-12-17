@@ -21,13 +21,16 @@ test('HTTP: nur statische Dateien, keine Daten-API, keine Uploads und restriktiv
     const response=await fetch(base+'/api/workspace',{method,body:'{"confidential":"test"}'});
     assert.equal(response.status,405);
   }
-  const head=await fetch(base+'/storage.js',{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
+  const head=await fetch(base+'/js/storage.js',{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
   assert.equal((await fetch(base+'/%2e%2e%2fserver.mjs')).status,403);
   const foreign=await new Promise((resolve,reject)=>{const request=get(base+'/',{headers:{host:'fremd.example'}},response=>{response.resume();resolve(response.statusCode);});request.on('error',reject);});
   assert.equal(foreign,403);
 });
 test('Ausgelieferte Anwendung enthält keine Netzwerkclients, externen Assets oder Server-Schreibzugriffe',async()=>{
-  for(const file of ['public/app.js','public/storage.js','public/domain.js','public/reports.js','public/editor.js']){
+  const {readdir}=await import('node:fs/promises');
+  const files=(await readdir(new URL('../public/js/',import.meta.url))).map(f=>'public/js/'+f);
+  assert.ok(files.length>=10);
+  for(const file of files){
     const source=await readFile(new URL('../'+file,import.meta.url),'utf8');
     assert.doesNotMatch(source,/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/);
   }

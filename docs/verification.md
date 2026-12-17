@@ -1,33 +1,27 @@
 # Prüfstand
 
-Version 0.4.1 · Stand: 6. November 2026.
+Version 1.1.0 · Stand: 17. Dezember 2026.
 
 ## Automatisierte Prüfungen
 
-`npm test`: **32 Tests bestanden**. Geprüft werden:
+`npm test`: **40 Tests bestanden**. Geprüft werden:
 
-- Prozessmodell mit genau einem Ergebnis, gültigen gemeinsamen Voraussetzungen und kreisfreien Verbindungen.
-- Ablehnung ungültiger IDs, Ressourcenverweise, Zeiten und Importstrukturen.
-- Vertikale Anordnung mit parallelen Schritten.
-- Migration bisheriger Statusfelder sowie Input-/Output-Texte ohne Verlust fachlicher Angaben.
-- Browserpersistenz, konkurrierende Tabs, blockierter und voller Speicher sowie beschädigte Daten.
-- Vollständiger JSON-Rundlauf und begrenzte Löschung der eigenen Browserdaten.
-- Teilformulare ohne Verlust von Angaben aus anderen Schrittmenüs.
-- HTML-Berichte mit maskierten Nutzereingaben und ohne externe Inhalte.
-- Statische HTTP-Auslieferung, restriktive Header und fehlende Daten-/Upload-API.
-- Quellcodepaket ohne private Daten, Exporte oder Git-Historie; Punktdateien bleiben enthalten.
-- Ablehnung unbekannter Dateien im Paket-Zielordner ohne Löschen vorhandener Inhalte.
+- Layout: Ablauf von links nach rechts ohne Überlappungen, eigene Bahnen für lange Verbindungen, Prüfung frei gesetzter Positionen.
+- Prozessmodell mit genau einem Ergebnis, Rückwärtsverkettung (Vorgänger ergänzen, dazwischen einfügen, entfernen mit Neuverbindung) und kreisfreien Verbindungen.
+- Ablehnung ungültiger IDs, Ressourcenverweise, Zeiten, Nacharbeitsquoten, Bewertungen und Importstrukturen.
+- Übernahme von Arbeitsbereichen aus Version 0.4 (Schema 1) ohne Verlust fachlicher Angaben.
+- Analyse: Durchlaufzeit über den längsten Pfad, kritischer Pfad, Flusseffizienz, Kosten, Übergaben, Wertbeitrag, Empfehlungen, Szenarien, Dokumentationsgrad sowie Lesen und Schreiben von Dauern.
+- Exporte: HTML-Bericht mit maskierten Eingaben und ohne externe Inhalte, CSV mit Schutz vor Formel-Injektion, BPMN 2.0 mit vollständigen Diagrammdaten, SVG und JSON-Rundlauf.
+- Browserpersistenz, konkurrierende Tabs, blockierter und voller Speicher, beschädigte Daten und begrenzte Löschung.
+- Statische HTTP-Auslieferung, restriktive Header, keine Netzwerkclients in den App-Dateien und keine Daten-/Upload-API.
+- Quellcodepaket ohne private Daten, Exporte oder Git-Historie.
 
-`npm run build` erstellt 18 öffentliche Dateien. `npm run package:github` erstellt das Quellcodepaket anhand einer expliziten Dateiliste. Alle JavaScript-Dateien wurden auf Syntaxfehler geprüft. Windows-Startskript und Container-Konfiguration verwenden keine rechnerbezogenen Laufzeitpfade.
-
-Der GitHub-Workflow führt Tests und beide Paketierungen mit Node.js 22 und 24 aus. Ein tatsächlicher Lauf auf GitHub erfolgt erst nach dem Upload. Lokal wurde Node.js 24 verwendet.
+`npm run build` erstellt 24 öffentliche Dateien.
 
 ## Manuelle Browserprüfung
 
-Der bestehende Prüfstand der Arbeitsfläche umfasst 674 × 668 und 1280 × 720 Pixel. Unter einer separaten lokalen Adresse wurden allgemeine Angaben, Potenzialbewertung, neue und bestehende Ressourcen, Input-/Output-Verwendung, Tabwechsel, Tastaturnavigation, Pflichtfeldprüfung sowie Speichern und Neuladen geprüft. Beim Wechsel der Menüs blieben ungespeicherte Angaben erhalten. Es ist jeweils nur das ausgewählte Konfigurationsmenü sichtbar.
-
-Die zuletzt geprüfte Hauptansicht zeigt alle vier bestehenden Prozesse in der Übersicht und keine einzelnen Prozessverknüpfungen in der Seitenleiste. Datenschutzhinweise sind erreichbar und verwenden denselben Inhalt wie die eigene Datenschutzseite. Die Repository-Adresse ist noch nicht konfiguriert; entsprechend erscheint kein leerer Projektlink. Vorhandene Nutzerprozesse wurden bei diesen Prüfungen nicht verändert.
+Mit Chromium (Playwright) bei 1440 × 900 und 390 × 844 Pixeln geprüft: Willkommensseite, Beispiele, Übersicht, Arbeitsfläche, Schnelleingabe per Tastatur (Kette und parallel), Zwischenschritt, Schritte verschieben, Verbindungen ziehen und lösen, automatisch anordnen, Schrittfenster mit Fokusführung, Analyse mit Szenario, Tabelle, Ressourcen, Einstellungen, Dunkelmodus, mobile Darstellung, Neuladen mit Datenerhalt sowie alle Exporte. Keine Konsolenfehler. Die BPMN-Exporte wurden mit bpmn-moddle ohne Warnungen eingelesen und mit dem bpmn-js-Viewer dargestellt.
 
 ## Grenzen
 
-Docker, öffentliches Cloudflare-Deployment, tatsächliche Hostingkonfiguration und eine abschließende rechtliche Prüfung sind nicht ausgeführt. Druck/PDF verwendet die Browserdruckfunktion; der HTML-Bericht ist automatisiert geprüft. Namens-, Marken- und Domainrechte wurden nicht geprüft. Eine Quellcodeprüfung kann nicht garantieren, dass keine weiteren Fehler existieren.
+Docker, öffentliches Cloudflare-Deployment und eine abschließende rechtliche Prüfung sind nicht ausgeführt. Druck/PDF verwendet die Browserdruckfunktion. Namens-, Marken- und Domainrechte wurden nicht geprüft.

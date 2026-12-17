@@ -16,7 +16,7 @@ Das GitHub-Repository verbinden und folgende Einstellungen verwenden:
 
 Die Datei `.node-version` legt Node.js 24 für den Build fest. Zusätzliche Umgebungsvariablen, Zugangsschlüssel und Datenbankbindungen werden nicht benötigt. Die vollständige [Anleitung für die erste Veröffentlichung](github-veroeffentlichung.md) beschreibt die einzelnen Schritte.
 
-Der Build erzeugt `datenschutz.html` aus `public/privacy.js` und kopiert eine feste Liste öffentlicher Dateien nach `dist/`. Zusätzliche unbekannte Dateien im bestehenden Ausgabeordner führen zum Abbruch. Daten, Sicherungen und Repository-Metadaten werden nicht kopiert.
+Der Build erzeugt `datenschutz.html` aus `public/js/privacy.js` und kopiert alle öffentlichen Dateien aus `public/` (nur HTML, JavaScript, CSS, SVG und `_headers`) nach `dist/`. Zusätzliche unbekannte Dateien im bestehenden Ausgabeordner führen zum Abbruch. Daten, Sicherungen und Repository-Metadaten werden nicht kopiert.
 
 `public/_headers` enthält die Sicherheitsheader für Pages. Die Content Security Policy sperrt Netzwerkclients wie fetch/XHR/WebSocket/Beacon über `connect-src 'none'`. `script-src` erlaubt nur eigene Module; externe Schriftarten und Skripte sind nicht eingebunden. `frame-ancestors 'none'` verhindert fremde Einbettung über den HTTP-Header. Das CSP-Meta-Tag in der App ergänzt diese Einstellungen.
 
@@ -24,7 +24,8 @@ Web Analytics, Zaraz und zusätzliche Drittanbieter-Skripte sind kein Bestandtei
 
 ## Daten im Browser
 
-- Prozesse werden nach expliziten Speichervorgängen im lokalen Browserprofil abgelegt.
+- Prozesse werden bei jeder Änderung automatisch im lokalen Browserprofil (`localStorage`) abgelegt. Zusätzlich wird nur die gewählte Darstellung (hell/dunkel) gespeichert.
+- Alle Berechnungen und Exporte laufen im Browser; es gibt keine Netzwerkanfragen.
 - Es werden keine Prozessinhalte in URLs, Cookies, API-Aufrufen oder Serverdateien gespeichert.
 - Exporte werden lokal erstellt und sind unverschlüsselt.
 - Domain, Protokoll, Port und Browserprofil bestimmen den Speicherbereich. Auch Domain mit und ohne `www` sind getrennt.
@@ -32,11 +33,11 @@ Web Analytics, Zaraz und zusätzliche Drittanbieter-Skripte sind kein Bestandtei
 - Das Löschen von Websitedaten, private Sitzungen oder Browserbereinigung können Daten entfernen. Es gibt keine Serversicherung oder Gerätesynchronisierung.
 - Personen mit Zugriff auf das Browserprofil können dessen Daten lesen.
 
-Der bisherige lokale Speicherschlüssel bleibt zur Datenübernahme unverändert. Frühere Serverdateien in `data/` werden nicht mehr gelesen, ausgeliefert oder beschrieben. Falls sie lokal vorhanden sind, bleiben sie private Übernahmesicherungen außerhalb des Quellcode- und Hostingpakets.
+Der bisherige lokale Speicherschlüssel bleibt zur Datenübernahme unverändert; Arbeitsbereiche früherer Versionen werden beim ersten Öffnen automatisch in das neue Datenformat übernommen. Frühere Serverdateien in `data/` werden nicht mehr gelesen, ausgeliefert oder beschrieben. Falls sie lokal vorhanden sind, bleiben sie private Übernahmesicherungen außerhalb des Quellcode- und Hostingpakets.
 
 ## Repository-Link
 
-Nach dem Anlegen des Repositorys dessen vollständige URL in `public/project.js` eintragen:
+Nach dem Anlegen des Repositorys dessen vollständige URL in `public/js/project.js` eintragen:
 
 ```js
 export const REPOSITORY_URL = 'https://github.com/DEIN-NUTZERNAME/rewinde';

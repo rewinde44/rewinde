@@ -38,7 +38,7 @@ Danach hat dein Projekt eine Adresse nach dem Muster `https://github.com/DEIN-NU
 
 1. Im leeren Repository den Link **uploading an existing file** öffnen. Bei einem bereits gefüllten Repository heißt der Weg **Add file → Upload files**.
 2. Im Explorer den Upload-Ordner aus Schritt 1 öffnen. Sämtliche darin enthaltenen Dateien und Unterordner markieren und in das Uploadfeld ziehen.
-3. Vor dem Speichern kontrollieren: `README.md` und `package.json` müssen direkt in der Repository-Wurzel liegen. `public/app.js` muss unter `public/` erscheinen. Es darf kein zusätzlicher äußerer Ordner wie `rewinde/public/` entstehen.
+3. Vor dem Speichern kontrollieren: `README.md` und `package.json` müssen direkt in der Repository-Wurzel liegen. `public/index.html` muss unter `public/` erscheinen. Es darf kein zusätzlicher äußerer Ordner wie `rewinde/public/` entstehen.
 4. Prüfen, dass `.github/workflows/ci.yml`, `.gitignore` und die anderen Punktdateien vorhanden sind. `data/`, `outputs/`, `dist/`, `.git/` und `.env` gehören nicht in diesen Upload.
 5. Als Commit-Nachricht `Erste Veröffentlichung von Rewinde` eingeben und mit **Commit changes** beziehungsweise der angezeigten Speicheraktion bestätigen.
 
@@ -54,7 +54,7 @@ Nach Abschluss sollten beide Prüfjobs grün sein. Bei einem Fehler den Job und 
 
 ## 6. Repository-Link in Rewinde eintragen
 
-1. Im Repository `public/project.js` öffnen.
+1. Im Repository `public/js/project.js` öffnen.
 2. Den Stift für **Edit this file** anklicken.
 3. Die leere URL durch die tatsächliche Repository-Adresse ersetzen:
 
@@ -64,7 +64,7 @@ export const REPOSITORY_URL = 'https://github.com/DEIN-NUTZERNAME/rewinde';
 
 4. Anführungszeichen und Semikolon beibehalten. Mit der Nachricht `Repository-Link hinterlegen` speichern.
 
-Cloudflare erzeugt beim Build daraus auch die eigene Datenschutzseite. Wenn du lokal weiterarbeitest, dieselbe Änderung in deinem lokalen `public/project.js` übernehmen oder den neuen Stand von GitHub herunterladen, damit ein späterer Upload sie nicht wieder entfernt. `public/datenschutz.html` wird vom Build erzeugt; den Inhalt der Hinweise bei Bedarf in `public/privacy.js` bearbeiten.
+Cloudflare erzeugt beim Build daraus auch die eigene Datenschutzseite. Wenn du lokal weiterarbeitest, dieselbe Änderung in deinem lokalen `public/js/project.js` übernehmen oder den neuen Stand von GitHub herunterladen, damit ein späterer Upload sie nicht wieder entfernt. `public/datenschutz.html` wird vom Build erzeugt; den Inhalt der Hinweise bei Bedarf in `public/js/privacy.js` bearbeiten.
 
 ## 7. Cloudflare Pages mit GitHub verbinden
 
@@ -109,7 +109,7 @@ Im GitHub-Repository rechts im Bereich **About** über das Zahnrad die Cloudflar
 
 Im Lebenslauf kann die Referenz so aussehen:
 
-> Rewinde – Webanwendung zur Geschäftsprozessanalyse mit Rückwärtsverkettung. Vertikaler Prozesseditor, Ressourcen- und Datenflussmodellierung, lokale Browserdatenhaltung und Dokumentationsexporte. JavaScript, HTML, CSS, automatisierte Tests und statisches Hosting.
+> Rewinde – Webanwendung zur Geschäftsprozessanalyse mit Rückwärtsverkettung. Prozessmodellierung, Analyse von Durchlaufzeit, kritischem Pfad, Kosten und Engpässen, Szenario-Simulation, BPMN-2.0-Export und lokale Browserdatenhaltung. JavaScript, HTML, CSS, automatisierte Tests und statisches Hosting.
 
 Darunter die echte Live-Adresse und den Repository-Link ergänzen. Aussagen zu eigenen Fähigkeiten und Leistungen an das anpassen, was du selbst erklären und vorführen kannst.
 
