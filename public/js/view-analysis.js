@@ -62,7 +62,7 @@ export function analysisView(p, a) {
       <section class="card span-2">
         <header class="card-head"><h2>${icon('check')}Dokumentationsgrad</h2><span class="maturity-value">${a.maturity.percent} %</span></header>
         <div class="progress" role="progressbar" aria-valuenow="${a.maturity.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Dokumentationsgrad"><span style="width:${a.maturity.percent}%"></span></div>
-        ${a.maturity.open.length ? `<p class="muted small">${a.maturity.done} von ${a.maturity.total} Angaben vorhanden. Die nächsten Schritte:</p><ul class="todo">${a.maturity.open.slice(0, 8).map(c => `<li>${c.stepId ? `<button type="button" class="link-btn" data-action="select-step" data-id="${c.stepId}">${esc(c.label)}</button>` : `<button type="button" class="link-btn" data-action="process-settings">${esc(c.label)}</button>`}</li>`).join('')}</ul>${a.maturity.open.length > 8 ? `<p class="muted small">… und ${a.maturity.open.length - 8} weitere.</p>` : ''}` : `<p class="muted">${icon('check')} Alle Angaben sind vorhanden.</p>`}
+        ${a.maturity.open.length ? `<p class="muted small">${a.maturity.done} von ${a.maturity.total} Angaben vorhanden. Die nächsten Schritte:</p><ul class="todo">${a.maturity.open.slice(0, 8).map(c => `<li>${c.stepId ? `<button type="button" class="link-btn" data-action="open-editor" data-id="${c.stepId}">${esc(c.label)}</button>` : `<button type="button" class="link-btn" data-action="process-settings">${esc(c.label)}</button>`}</li>`).join('')}</ul>${a.maturity.open.length > 8 ? `<p class="muted small">… und ${a.maturity.open.length - 8} weitere.</p>` : ''}` : `<p class="muted">${icon('check')} Alle Angaben sind vorhanden.</p>`}
       </section>
     </div>
     <p class="footnote">Alle Werte werden lokal in deinem Browser berechnet. Ein Arbeitstag entspricht 8 Stunden. Einsparpotenziale sind Schätzungen auf Basis deiner Bewertung und ersetzen keine Wirtschaftlichkeitsprüfung.</p>
@@ -78,7 +78,7 @@ function timeChart(p, a) {
   const shown = rows.slice(0, 12);
   return `<div class="hbars">${shown.map(({ s, work, wait }) => {
     const tip = `<strong>${esc(name(s))}</strong><br>Bearbeitung: ${formatDuration(work)}${s.reworkRate ? ` (inkl. ${s.reworkRate} % Nacharbeit)` : ''}<br>Liegezeit: ${formatDuration(wait, { empty: '0 Min.' })}${a.critical.has(s.id) ? '<br>Liegt auf dem kritischen Pfad' : ''}`;
-    return `<button type="button" class="hbar-row" data-action="select-step" data-id="${s.id}" data-tip="${esc(tip)}" data-tip-html="true">
+    return `<button type="button" class="hbar-row" data-action="open-editor" data-id="${s.id}" data-tip="${esc(tip)}" data-tip-html="true">
       <span class="hbar-label">${esc(name(s))}${a.critical.has(s.id) ? '<em class="crit-tag">kritisch</em>' : ''}</span>
       <span class="hbar-track"><span class="hbar-seg" style="width:${work / max * 100}%;background:var(--cat-1)"></span>${wait ? `<span class="hbar-seg" style="width:${wait / max * 100}%;background:var(--cat-2)"></span>` : ''}<span class="hbar-value">${formatDuration(work + wait)}</span></span>
     </button>`;

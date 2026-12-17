@@ -5,7 +5,7 @@ import { toast } from './ui.js';
 export const S = {
   workspace: null, revision: 0, store: null, prefs: { theme: 'system' },
   route: { view: 'home' },
-  selected: null, inspectorTab: 'details', quick: null,
+  selected: null, editing: null, editTab: 'details', quick: null,
   zoom: null, colorBy: 'kind', showCritical: true,
   scenario: { automation: 0.5, waitReduction: 0.25, reworkReduction: 0.5, removeWaste: true },
   homeQuery: '', homeSort: 'updated', resQuery: '', resKind: 'all', pickerQuery: '', pickerDirection: 'input',
@@ -110,6 +110,7 @@ function travel(from, to, verb) {
   to.push({ ...entry, workspace: S.workspace, time: 0 });
   S.workspace = entry.workspace;
   if (S.selected && !currentProcess()?.steps.some(s => s.id === S.selected)) S.selected = null;
+  if (S.editing && !currentProcess()?.steps.some(s => s.id === S.editing)) S.editing = null;
   S.quick = null;
   persist();
   render();
@@ -151,10 +152,11 @@ export function applyRoute(route = parseHash()) {
   const prev = S.route;
   if (route.view === 'process' && !S.workspace.processes.some(p => p.id === route.id)) route = { view: 'home' };
   if (route.view === 'process' && prev.id !== route.id) {
-    S.selected = null; S.quick = null; S.zoom = null; S.inspectorTab = 'details';
+    S.selected = null; S.quick = null; S.zoom = null; S.editing = null; S.editTab = 'details';
     const p = S.workspace.processes.find(x => x.id === route.id);
     if (p.steps.length === 1) S.quick = { mode: 'before', target: goalOf(p).id };
   }
+  if (route.view !== 'process') S.editing = null;
   S.route = route;
   S.sidebarOpen = false;
   render();

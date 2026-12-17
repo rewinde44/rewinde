@@ -1,5 +1,5 @@
 // Export formats. Everything is generated locally from the in-memory model.
-import { ordered, predecessors, layout, KINDS, VALUE_CLASSES, POTENTIALS, CHARACTERS, PERIODS, RESOURCE_KINDS } from './domain.js';
+import { ordered, predecessors, layeredLayout, edgePath, KINDS, VALUE_CLASSES, POTENTIALS, CHARACTERS, PERIODS, RESOURCE_KINDS } from './domain.js';
 import { analyze, insights, formatDuration, effortOf } from './analysis.js';
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,15 +24,14 @@ function wrap(text, max, limit) {
 }
 
 export function diagramSvg(p, resources = [], { standalone = true, highlightCritical = true } = {}) {
-  const L = layout(p, { nodeWidth: 240, nodeHeight: 104, gapX: 36, gapY: 56, padTop: 24, padBottom: 24, padX: 24 });
+  const L = layeredLayout(p, { horizontal: false, nodeWidth: 240, nodeHeight: 96, layerGap: 56, nodeGap: 28, pad: 24 });
   const a = analyze(p, resources);
   const top = standalone ? 76 : 0;
   const colors = { input: '#0e8a72', activity: '#2f6fed', goal: '#7a4fd8' };
-  const edges = p.edges.map(e => {
-    const s = L.pos[e.from], t = L.pos[e.to];
-    const x1 = s.x + L.nodeWidth / 2, y1 = s.y + L.nodeHeight, x2 = t.x + L.nodeWidth / 2, y2 = t.y - 4;
+  const edges = L.edges.map(e => {
+    const points = e.points.map((q, i) => i === e.points.length - 1 ? { ...q, y: q.y - 4 } : q);
     const crit = highlightCritical && a.critical.has(e.from) && a.critical.has(e.to);
-    return `<path d="M${x1} ${y1} C${x1} ${y1 + 28},${x2} ${y2 - 28},${x2} ${y2}" fill="none" stroke="${crit ? '#e2553f' : '#9aa6b8'}" stroke-width="${crit ? 2.5 : 1.5}" marker-end="url(#${crit ? 'ac' : 'a'})"/>`;
+    return `<path d="${edgePath(points, false)}" fill="none" stroke="${crit ? '#e2553f' : '#9aa6b8'}" stroke-width="${crit ? 2.5 : 1.5}" marker-end="url(#${crit ? 'ac' : 'a'})"/>`;
   }).join('');
   const nodes = p.steps.map(s => {
     const { x, y } = L.pos[s.id];

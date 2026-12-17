@@ -1,3 +1,5 @@
+<img src="public/logo.svg" alt="Rewinde" width="240">
+
 # Rewinde
 
 **Prozesse vom Ergebnis her denken – und sofort sehen, wo es sich lohnt.**
@@ -9,9 +11,9 @@ Alle Daten bleiben im Browser. Es gibt keine Konten, keine Datenbank, keine Tele
 ## Funktionen
 
 **Modellieren**
-- Ablaufdiagramm von unten (Ergebnis) nach oben (Auslöser) mit parallelen, gemeinsam notwendigen Vorgängern.
+- Arbeitsfläche im Stil moderner Workflow-Designer: Ablauf von links (Auslöser) nach rechts (Ergebnis), automatisches Layout mit eigenen Bahnen für lange Verbindungen, frei verschiebbare Schritte und Verbindungen per Ziehen.
 - Schnelleingabe: Titel tippen, <kbd>Enter</kbd> ergänzt den nächsten Vorgänger, <kbd>Umschalt</kbd>+<kbd>Enter</kbd> einen parallelen. Zwischenschritte über das „+“ auf jeder Verbindung.
-- Seitenpanel mit Details, Zeit & Wert, Ressourcen und Verbindungen; Tabellenansicht zum schnellen Ausfüllen.
+- Großes Schrittfenster mit Vorgängern, Details und Nachfolgern nebeneinander; Tabellenansicht zum schnellen Ausfüllen.
 - Vorlagen (Rechnungseingang, Kundenanfrage, Onboarding, Bestellung, Urlaubsantrag) und Beispielprozesse.
 - Gemeinsame Ressourcen (Rollen, Software, Daten, Dokumente) mit Input-/Output-/Nutzungszuordnung.
 - Automatisches Speichern, Rückgängig/Wiederholen, Befehlspalette (<kbd>Strg</kbd>+<kbd>K</kbd>), Hell-/Dunkelmodus, mobil nutzbar.

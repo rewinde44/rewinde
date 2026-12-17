@@ -23,7 +23,7 @@ export function tableView(p, a) {
         <td class="num">${s.kind === 'activity' ? `<div class="input-suffix small"><input class="cell num" type="number" min="0" max="100" ${cell(s, 'reworkRate', 'data-kind="number"')} value="${s.reworkRate || ''}" aria-label="Nacharbeit Schritt ${i + 1} in Prozent" placeholder="0"><span>%</span></div>` : '<span class="muted">–</span>'}</td>
         <td>${s.kind === 'activity' ? `<select class="cell" ${cell(s, 'value', 'data-kind="select"')} aria-label="Wertbeitrag Schritt ${i + 1}">${opt(VALUE_CLASSES, s.value)}</select>` : '<span class="muted">–</span>'}</td>
         <td>${s.kind === 'activity' ? `<select class="cell" ${cell(s, 'assessment.potential', 'data-kind="select"')} aria-label="Potenzial Schritt ${i + 1}">${opt(POTENTIALS, s.assessment.potential)}</select>` : '<span class="muted">–</span>'}</td>
-        <td><button type="button" class="icon-btn" data-action="select-step" data-id="${s.id}" aria-label="${esc(s.title || 'Schritt')} im Ablauf öffnen" data-tip="Im Ablauf öffnen">${icon('arrowRight')}</button></td>
+        <td><button type="button" class="icon-btn" data-action="open-editor" data-id="${s.id}" aria-label="Details zu ${esc(s.title || 'Schritt')} öffnen" data-tip="Details öffnen">${icon('edit')}</button></td>
       </tr>`).join('')}</tbody>
       <tfoot><tr><td></td><td colspan="2"><strong>Summe</strong> <span class="muted small">· Aufwand inkl. Nacharbeit ${formatDuration(totals.effort, { empty: '0 Min.' })}</span></td><td class="num"><strong>${formatDuration(totals.minutes, { empty: '–' })}</strong></td><td class="num"><strong>${formatDuration(totals.wait, { empty: '–' })}</strong></td><td colspan="4"></td></tr></tfoot>
     </table></div>

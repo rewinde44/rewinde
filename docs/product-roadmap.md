@@ -12,6 +12,13 @@ Rewinde wurde von einem Dokumentationswerkzeug zu einer Prozessanalyse-Anwendung
 - BPMN-2.0-Export mit Diagrammdaten; überarbeiteter HTML-Bericht.
 - Datenformat Version 2 (Liegezeit, Nacharbeit, Wertbeitrag, Häufigkeit, Stundensatz); bestehende Daten werden automatisch übernommen.
 
+## Version 1.1
+- Neues Logo: Zielring, in den zwei Vorgänger münden – Prozesse vom Ergebnis aus denken.
+- Schlanke Kopfzeile: Prozessname, Ansichten und Aktionen in einer Zeile; die Arbeitsfläche nutzt den gesamten Platz.
+- Arbeitsfläche im Stil moderner Workflow-Designer: Ablauf von links nach rechts, Anschlusspunkte, Verbindungen per Ziehen, Aktionen beim Überfahren von Schritten und Verbindungen.
+- Lockeres, automatisches Layout: Schritte richten sich an ihren Nachbarn aus, lange Verbindungen erhalten eigene Bahnen und werden nicht mehr verdeckt. Schritte lassen sich frei verschieben; „Automatisch anordnen“ stellt das Layout wieder her.
+- Großes Schrittfenster statt Seitenleiste: Vorgänger, Details und Nachfolger nebeneinander, Blättern zwischen Schritten.
+
 ## Mögliche nächste Schritte
 Alternative Voraussetzungen (Oder-Verzweigungen), Varianten eines Prozesses, Soll-/Ist-Vergleich als gespeicherte Szenarien, BPMN-Import, Verantwortungsbahnen und Prozesslandkarten über mehrere Prozesse. Austausch erfolgt weiterhin per Datei; Benutzerkonten und zentrale Prozessdatenbanken sind nicht vorgesehen.
 

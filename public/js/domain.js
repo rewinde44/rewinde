@@ -65,34 +65,144 @@ export function ordered(p) {
 }
 
 /**
- * Vertical layered layout. Row 0 holds the steps furthest away from the result,
- * the result sits in the last row. Rows are ordered with barycenter sweeps to
- * reduce crossing connections.
+ * Layered layout (Sugiyama style) for left-to-right or top-to-bottom drawing.
+ * - Triggers start in the first layer, every other step is pulled as close to
+ *   its successors as possible; the result always sits in the last layer.
+ * - Connections that skip layers get virtual waypoints, so lines run through
+ *   their own lanes instead of behind other steps.
+ * - Crossings are reduced with barycenter sweeps; steps are then aligned with
+ *   their neighbours (weighted isotonic regression) instead of a rigid grid.
  */
-export function layout(p, { nodeWidth = 264, nodeHeight = 132, gapX = 40, gapY = 76, padX = 48, padTop = 64, padBottom = 48 } = {}) {
-  const d = distanceToGoal(p);
-  const max = Math.max(0, ...d.values());
-  const rows = Array.from({ length: max + 1 }, (_, i) => p.steps.filter(s => d.get(s.id) === max - i));
-  const index = new Map();
-  const reindex = () => rows.forEach(r => r.forEach((s, i) => index.set(s.id, i)));
-  reindex();
-  const bary = (s, neighbours) => {
-    const list = neighbours(p, s.id).filter(n => index.has(n.id));
-    return list.length ? list.reduce((sum, n) => sum + index.get(n.id), 0) / list.length : index.get(s.id);
-  };
-  for (let pass = 0; pass < 3; pass++) {
-    for (let r = rows.length - 2; r >= 0; r--) { rows[r].sort((a, b) => bary(a, successors) - bary(b, successors)); reindex(); }
-    for (let r = 1; r < rows.length; r++) { rows[r].sort((a, b) => bary(a, predecessors) - bary(b, predecessors)); reindex(); }
+export function layeredLayout(p, {
+  horizontal = true, nodeWidth = 232, nodeHeight = 76, layerGap = 96, nodeGap = 36, laneGap = 14, pad = 56
+} = {}) {
+  const order = ordered(p), alongSize = horizontal ? nodeWidth : nodeHeight, crossSize = horizontal ? nodeHeight : nodeWidth;
+  const layer = new Map();
+  for (const s of order) {
+    const preds = predecessors(p, s.id);
+    layer.set(s.id, s.kind === 'input' || !preds.length ? 0 : Math.max(...preds.map(x => layer.get(x.id) + 1)));
   }
-  const widest = Math.max(1, ...rows.map(r => r.length));
-  const width = Math.max(480, widest * (nodeWidth + gapX) - gapX + padX * 2);
-  const height = padTop + rows.length * (nodeHeight + gapY) - gapY + padBottom;
-  const pos = {};
-  rows.forEach((row, r) => {
-    const rowWidth = row.length * (nodeWidth + gapX) - gapX;
-    row.forEach((s, i) => { pos[s.id] = { x: (width - rowWidth) / 2 + i * (nodeWidth + gapX), y: padTop + r * (nodeHeight + gapY), row: r, col: i }; });
+  for (const s of [...order].reverse()) {
+    if (s.kind === 'input' || s.kind === 'goal') continue;
+    const next = successors(p, s.id);
+    if (next.length) layer.set(s.id, Math.max(layer.get(s.id), Math.min(...next.map(x => layer.get(x.id))) - 1));
+  }
+  const goal = goalOf(p), last = Math.max(0, ...layer.values());
+  if (goal) layer.set(goal.id, last);
+
+  // Virtual graph with waypoints for long connections.
+  const nodes = new Map(), layers = Array.from({ length: last + 1 }, () => []);
+  const add = (id, l, real) => { const n = { id, layer: l, real, up: [], down: [] }; nodes.set(id, n); layers[l].push(n); return n; };
+  for (const s of order) add(s.id, layer.get(s.id), true);
+  const chains = p.edges.map(e => {
+    const chain = [nodes.get(e.from)];
+    for (let l = layer.get(e.from) + 1; l < layer.get(e.to); l++) chain.push(add(`~${e.from}~${e.to}~${l}`, l, false));
+    chain.push(nodes.get(e.to));
+    for (let i = 1; i < chain.length; i++) { chain[i - 1].down.push(chain[i]); chain[i].up.push(chain[i - 1]); }
+    return { from: e.from, to: e.to, chain };
   });
-  return { pos, width, height, rows, nodeWidth, nodeHeight };
+
+  // Ordering within layers.
+  const idx = () => layers.forEach(row => row.forEach((n, i) => { n.i = i; }));
+  idx();
+  const bary = (n, side) => n[side].length ? n[side].reduce((a, m) => a + m.i, 0) / n[side].length : n.i;
+  const crossings = () => {
+    let c = 0;
+    for (const row of layers) {
+      const es = row.flatMap(n => n.down.map(m => [n.i, m.i]));
+      for (let a = 0; a < es.length; a++) for (let b = a + 1; b < es.length; b++) if ((es[a][0] - es[b][0]) * (es[a][1] - es[b][1]) < 0) c++;
+    }
+    return c;
+  };
+  let best = layers.map(r => [...r]), bestCross = crossings();
+  for (let pass = 0; pass < 8 && bestCross > 0; pass++) {
+    if (pass % 2 === 0) for (let l = 1; l < layers.length; l++) { layers[l].sort((a, b) => bary(a, 'up') - bary(b, 'up')); idx(); }
+    else for (let l = layers.length - 2; l >= 0; l--) { layers[l].sort((a, b) => bary(a, 'down') - bary(b, 'down')); idx(); }
+    const c = crossings();
+    if (c < bestCross) { bestCross = c; best = layers.map(r => [...r]); }
+  }
+  best.forEach((row, l) => { layers[l] = row; });
+  idx();
+
+  // Cross-axis coordinates: align with neighbours, keep order and spacing.
+  const size = n => n.real ? crossSize : 0;
+  const gap = (a, b) => size(a) / 2 + size(b) / 2 + (a.real && b.real ? nodeGap : a.real || b.real ? laneGap + 16 : laneGap);
+  for (const row of layers) { let c = 0; row.forEach((n, i) => { if (i) c += gap(row[i - 1], n); n.c = c; }); }
+  const place = (row, desired) => {
+    // Weighted pool-adjacent-violators on centres shifted by the cumulative spacing.
+    const offset = [0];
+    for (let i = 1; i < row.length; i++) offset.push(offset[i - 1] + gap(row[i - 1], row[i]));
+    const blocks = [];
+    row.forEach((n, i) => {
+      blocks.push({ v: desired[i] - offset[i], w: n.real ? 2 : 1, len: 1 });
+      while (blocks.length > 1 && blocks.at(-2).v > blocks.at(-1).v) {
+        const b = blocks.pop(), a = blocks.at(-1);
+        a.v = (a.v * a.w + b.v * b.w) / (a.w + b.w); a.w += b.w; a.len += b.len;
+      }
+    });
+    let i = 0;
+    for (const b of blocks) for (let k = 0; k < b.len; k++, i++) row[i].c = b.v + offset[i];
+  };
+  const mean = list => list.reduce((a, m) => a + m.c, 0) / list.length;
+  for (let pass = 0; pass < 6; pass++) {
+    const down = pass % 2 === 0;
+    const seq = down ? layers.slice(1) : layers.slice(0, -1).reverse();
+    for (const row of seq) place(row, row.map(n => { const nb = down ? n.up : n.down; return nb.length ? mean(nb) : n.c; }));
+  }
+  for (const row of layers) place(row, row.map(n => { const nb = [...n.up, ...n.down]; return nb.length ? mean(nb) : n.c; }));
+
+  const all = [...nodes.values()];
+  const min = Math.min(...all.map(n => n.c - size(n) / 2)), max = Math.max(...all.map(n => n.c + size(n) / 2));
+  const cross = n => n.c - min + pad, along = l => pad + l * (alongSize + layerGap);
+  const pt = (a, c) => horizontal ? { x: a, y: c } : { x: c, y: a };
+  const pos = {};
+  for (const n of all) if (n.real) {
+    const c = cross(n) - crossSize / 2, a = along(n.layer);
+    pos[n.id] = { ...(horizontal ? { x: a, y: c } : { x: c, y: a }), layer: n.layer, order: n.i };
+  }
+  const edges = chains.map(({ from, to, chain }) => {
+    const points = [pt(along(chain[0].layer) + alongSize, cross(chain[0]))];
+    for (const n of chain.slice(1, -1)) points.push({ ...pt(along(n.layer), cross(n)), line: true }, pt(along(n.layer) + alongSize, cross(n)));
+    points.push(pt(along(chain.at(-1).layer), cross(chain.at(-1))));
+    return { from, to, points };
+  });
+  const alongTotal = pad * 2 + layers.length * (alongSize + layerGap) - layerGap, crossTotal = max - min + pad * 2;
+  return {
+    pos, edges, horizontal, nodeWidth, nodeHeight,
+    layers: layers.map(row => row.filter(n => n.real).map(n => n.id)),
+    width: horizontal ? alongTotal : crossTotal, height: horizontal ? crossTotal : alongTotal
+  };
+}
+
+/** Connection points of a node: where connections leave and enter. */
+export function ports(box, horizontal = true) {
+  const { x, y, w, h } = box;
+  return horizontal ? { out: { x: x + w, y: y + h / 2 }, in: { x, y: y + h / 2 } } : { out: { x: x + w / 2, y: y + h }, in: { x: x + w / 2, y } };
+}
+
+/** SVG path through the given points: smooth curves, straight runs through waypoint lanes. */
+export function edgePath(points, horizontal = true) {
+  let d = `M${r(points[0].x)} ${r(points[0].y)}`;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1], b = points[i];
+    d += a.line ? ` L${r(b.x)} ${r(b.y)}` : ` C${curve(a, b, horizontal)}`;
+  }
+  return d;
+}
+const r = v => Math.round(v * 10) / 10;
+function curve(a, b, horizontal) {
+  if (horizontal) {
+    const dx = b.x - a.x, k = dx > 40 ? dx / 2 : Math.max(60, Math.abs(dx) / 2 + 40);
+    return `${r(a.x + k)} ${r(a.y)},${r(b.x - k)} ${r(b.y)},${r(b.x)} ${r(b.y)}`;
+  }
+  const dy = b.y - a.y, k = dy > 40 ? dy / 2 : Math.max(60, Math.abs(dy) / 2 + 40);
+  return `${r(a.x)} ${r(a.y + k)},${r(b.x)} ${r(b.y - k)},${r(b.x)} ${r(b.y)}`;
+}
+
+/** Point halfway along the last part of a connection (for buttons and labels). */
+export function edgeMidpoint(points) {
+  const a = points.at(-2), b = points.at(-1);
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
 
 /* ---------- Editing operations (mutate the given process) ---------- */
@@ -276,6 +386,7 @@ export function validateProcess(p, resourceIds, seenIds = new Set()) {
     if (!num(s.reworkRate, 0, 100)) fail('Die Nacharbeitsquote muss zwischen 0 und 100 % liegen.');
     if (!Object.hasOwn(VALUE_CLASSES, s.value)) fail('Ungültige Wertbeitrag-Einstufung.');
     if (!Array.isArray(s.links) || s.links.length > LIMITS.links || s.links.some(l => !l || (resourceIds && !resourceIds.has(l.resourceId)) || typeof l.resourceId !== 'string' || !['uses', 'input', 'output'].includes(l.direction)) || new Set(s.links.map(l => l.resourceId + '|' + l.direction)).size !== s.links.length) fail('Ungültige Ressourcenzuordnung.');
+    if (s.pos !== undefined && (!s.pos || !num(s.pos.x, -1e5, 1e5) || !num(s.pos.y, -1e5, 1e5) || Object.keys(s.pos).length !== 2)) fail('Ungültige Position eines Schritts.');
     if (!s.assessment || !Object.hasOwn(POTENTIALS, s.assessment.potential) || !str(s.assessment.reason) || !Object.hasOwn(CHARACTERS, s.assessment.character)) fail('Ungültige Potenzialbewertung.');
   }
   const pairs = new Set();

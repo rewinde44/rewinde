@@ -1,11 +1,12 @@
 # Prüfstand
 
-Version 1.0.0 · Stand: 17. Dezember 2026.
+Version 1.1.0 · Stand: 17. Dezember 2026.
 
 ## Automatisierte Prüfungen
 
-`npm test`: **38 Tests bestanden**. Geprüft werden:
+`npm test`: **40 Tests bestanden**. Geprüft werden:
 
+- Layout: Ablauf von links nach rechts ohne Überlappungen, eigene Bahnen für lange Verbindungen, Prüfung frei gesetzter Positionen.
 - Prozessmodell mit genau einem Ergebnis, Rückwärtsverkettung (Vorgänger ergänzen, dazwischen einfügen, entfernen mit Neuverbindung) und kreisfreien Verbindungen.
 - Ablehnung ungültiger IDs, Ressourcenverweise, Zeiten, Nacharbeitsquoten, Bewertungen und Importstrukturen.
 - Übernahme von Arbeitsbereichen aus Version 0.4 (Schema 1) ohne Verlust fachlicher Angaben.
@@ -15,11 +16,11 @@ Version 1.0.0 · Stand: 17. Dezember 2026.
 - Statische HTTP-Auslieferung, restriktive Header, keine Netzwerkclients in den App-Dateien und keine Daten-/Upload-API.
 - Quellcodepaket ohne private Daten, Exporte oder Git-Historie.
 
-`npm run build` erstellt 23 öffentliche Dateien.
+`npm run build` erstellt 24 öffentliche Dateien.
 
 ## Manuelle Browserprüfung
 
-Mit Chromium (Playwright) bei 1440 × 900 und 390 × 844 Pixeln geprüft: Willkommensseite, Beispiele, Übersicht, Ablaufdiagramm, Schnelleingabe per Tastatur (Kette und parallel), Zwischenschritt, Seitenpanel, Analyse mit Szenario, Tabelle, Ressourcen, Einstellungen, Dunkelmodus, mobile Darstellung, Neuladen mit Datenerhalt sowie alle Exporte. Keine Konsolenfehler. Die BPMN-Exporte wurden mit bpmn-moddle ohne Warnungen eingelesen und mit dem bpmn-js-Viewer dargestellt.
+Mit Chromium (Playwright) bei 1440 × 900 und 390 × 844 Pixeln geprüft: Willkommensseite, Beispiele, Übersicht, Arbeitsfläche, Schnelleingabe per Tastatur (Kette und parallel), Zwischenschritt, Schritte verschieben, Verbindungen ziehen und lösen, automatisch anordnen, Schrittfenster mit Fokusführung, Analyse mit Szenario, Tabelle, Ressourcen, Einstellungen, Dunkelmodus, mobile Darstellung, Neuladen mit Datenerhalt sowie alle Exporte. Keine Konsolenfehler. Die BPMN-Exporte wurden mit bpmn-moddle ohne Warnungen eingelesen und mit dem bpmn-js-Viewer dargestellt.
 
 ## Grenzen
 

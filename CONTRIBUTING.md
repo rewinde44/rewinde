@@ -22,7 +22,9 @@ Für isolierte manuelle Tests kann `node tests/preview-server.mjs` auf Port 4174
 - `public/js/reports.js` – Bericht, SVG, CSV, BPMN 2.0, JSON
 - `public/js/storage.js` – Browserspeicher mit Tab-Konfliktschutz
 - `public/js/core.js` – Zustand, Rendern, Rückgängig/Wiederholen, Routing
-- `public/js/view-*.js`, `dialogs.js`, `app.js` – Oberfläche
+- `public/js/view-process.js` – Arbeitsfläche (Layout, Verschieben, Verbinden, Zoom)
+- `public/js/view-step.js` – Schrittfenster (Vorher · Details · Danach)
+- `public/js/view-*.js`, `dialogs.js`, `app.js` – weitere Ansichten und Oberfläche
 - `public/css/app.css` – Gestaltung (hell/dunkel, responsiv, Druck)
 
 ## Datenkonzept

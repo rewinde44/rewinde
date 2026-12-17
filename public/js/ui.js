@@ -107,7 +107,7 @@ export function toast(message, { error = false, action = null, actionLabel = 'RÃ
   el.querySelector('.toast-close').addEventListener('click', remove);
   if (action) el.querySelector('.toast-action').addEventListener('click', () => { remove(); action(); });
   host.append(el);
-  while (host.children.length > 3) host.firstElementChild.remove();
+  while (host.children.length > 2) host.firstElementChild.remove();
   setTimeout(remove, duration ?? (error ? 8000 : action ? 6000 : 3200));
 }
 

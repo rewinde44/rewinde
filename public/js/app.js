@@ -4,7 +4,8 @@ import { createBrowserStore, WORKSPACE_KEY, loadPrefs, savePrefs, emptyWorkspace
 import { parseDuration } from './analysis.js';
 import { esc, icon, btn, iconBtn, $, closeModal, modalClosed, initTooltips, toast, download } from './ui.js';
 import { homeView } from './view-home.js';
-import { processView, afterFlowRender, submitQuick, onFlowChange, nodeKeydown, setStepField } from './view-process.js';
+import { processView, processTabs, processActions, afterFlowRender, submitQuick, onFlowChange, nodeKeydown, setZoom, canvasPointerDown, canvasPointerMove, canvasPointerUp, shouldSuppressClick, edgeHover } from './view-process.js';
+import { stepEditor, closeEditor, setStepField, onEditorChange, trapFocus, addBeforeFromEditor } from './view-step.js';
 import { onScenarioInput } from './view-analysis.js';
 import { resourcesView, settingsView } from './view-pages.js';
 import { submitNewProcess, submitProcessSettings, submitResource, handleImport, preparePrint, openPalette, updatePalette, paletteKey, closeMenus } from './dialogs.js';
@@ -47,24 +48,26 @@ function sidebar() {
 
 function crumbs() {
   const r = S.route;
-  if (r.view === 'process') { const p = currentProcess(); return `<a href="#/">Übersicht</a>${icon('right')}<span aria-current="page">${esc(p.title)}</span>`; }
+  if (r.view === 'process') { const p = currentProcess(); return `<a href="#/">Übersicht</a>${icon('right')}<button type="button" class="crumb-title" data-action="process-settings" data-tip="Prozesseinstellungen" aria-current="page"><span>${esc(p.title)}</span>${icon('edit')}</button>`; }
   if (r.view === 'resources') return `<a href="#/">Übersicht</a>${icon('right')}<span aria-current="page">Systeme & Daten</span>`;
   if (r.view === 'settings') return `<a href="#/">Übersicht</a>${icon('right')}<span aria-current="page">Einstellungen</span>`;
   return '<span aria-current="page">Übersicht</span>';
 }
 
 function topbar() {
-  const dark = document.documentElement.dataset.theme === 'dark';
-  return `<header class="topbar">
+  const dark = document.documentElement.dataset.theme === 'dark', p = S.route.view === 'process' ? currentProcess() : null;
+  return `<header class="topbar ${p ? 'has-tabs' : ''}">
     ${iconBtn('menu', 'toggle-sidebar', 'Navigation öffnen', '', 'only-mobile')}
     <nav class="crumbs" aria-label="Brotkrumen">${crumbs()}</nav>
+    ${p ? processTabs(p) : ''}
     <div class="topbar-actions">
       <span id="save-state" class="save-state" data-state="${S.saveState}" data-tip="${esc(S.saveState === 'error' ? S.saveError : 'Alle Änderungen werden automatisch und ausschließlich in diesem Browser gespeichert.')}">${icon('check')}<span>${S.saveState === 'saving' ? 'Speichert …' : S.saveState === 'error' ? 'Nicht gespeichert' : 'Im Browser gespeichert'}</span></span>
       ${iconBtn('undo', 'undo', S.undo.length ? `Rückgängig: ${S.undo.at(-1).label} (Strg+Z)` : 'Rückgängig (Strg+Z)', S.undo.length ? '' : 'disabled')}
       ${iconBtn('redo', 'redo', S.redo.length ? `Wiederholen: ${S.redo.at(-1).label} (Strg+Y)` : 'Wiederholen (Strg+Y)', S.redo.length ? '' : 'disabled')}
       ${iconBtn('search', 'search', 'Suchen (Strg+K)', '', 'only-mobile')}
       ${iconBtn(dark ? 'sun' : 'moon', 'toggle-theme', dark ? 'Helles Design' : 'Dunkles Design')}
-      ${iconBtn('help', 'guide', 'Anleitung')}
+      ${iconBtn('help', 'guide', 'Anleitung', '', 'hide-sm')}
+      ${p ? `<span class="topbar-sep"></span>${processActions()}` : ''}
     </div>
   </header>`;
 }
@@ -75,7 +78,10 @@ function renderShell() {
   const p = r.view === 'process' ? currentProcess() : null;
   const page = p ? processView(p) : r.view === 'resources' ? resourcesView() : r.view === 'settings' ? settingsView() : homeView();
   document.title = p ? `${p.title} · Rewinde` : r.view === 'resources' ? 'Systeme & Daten · Rewinde' : r.view === 'settings' ? 'Einstellungen · Rewinde' : 'Rewinde · Prozessanalyse';
-  $('#app').innerHTML = `${sidebar()}<div class="scrim" data-action="toggle-sidebar"></div><div class="main-col">${topbar()}${S.conflict ? `<div class="banner error" role="alert">${icon('alert')}<span>Der Arbeitsbereich wurde in einem anderen Tab geändert. Weitere Änderungen werden hier nicht gespeichert.</span>${btn('Neu laden', 'reload', { cls: 'secondary small' })}</div>` : ''}<main id="main" tabindex="-1" class="view-${r.view} ${p ? 'tab-' + (r.tab || 'flow') : ''}">${page}</main></div>`;
+  $('#app').innerHTML = `${sidebar()}<div class="scrim" data-action="toggle-sidebar"></div><div class="main-col">${topbar()}${S.conflict ? `<div class="banner error" role="alert">${icon('alert')}<span>Der Arbeitsbereich wurde in einem anderen Tab geändert. Weitere Änderungen werden hier nicht gespeichert.</span>${btn('Neu laden', 'reload', { cls: 'secondary small' })}</div>` : ''}<main id="main" tabindex="-1" class="view-${r.view} ${p ? 'tab-' + (r.tab || 'flow') : ''}">${page}</main></div>${p && S.editing ? stepEditor() : ''}`;
+  const editorOpen = !!document.getElementById('editor');
+  for (const el of document.querySelectorAll('#app > .sidebar, #app > .main-col')) el.inert = editorOpen;
+  document.body.classList.toggle('editor-open', editorOpen);
   if (p && (r.tab || 'flow') === 'flow') afterFlowRender(p);
 }
 setRenderer(renderShell);
@@ -129,7 +135,7 @@ document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.bind === 'step') { commitField(el); return; }
   if (el.dataset.lever) { onScenarioInput(el, true); return; }
-  if (onFlowChange(el)) return;
+  if (onFlowChange(el) || onEditorChange(el)) return;
   if (el.id === 'home-sort') { S.homeSort = el.value; render(); return; }
   if (el.id === 'import-file' && el.files[0]) handleImport(el.files[0]);
 });
@@ -145,6 +151,7 @@ document.addEventListener('submit', e => {
 /* ---------- Clicks ---------- */
 
 document.addEventListener('click', e => {
+  if (shouldSuppressClick() && e.target.closest('#canvas')) { e.preventDefault(); e.stopPropagation(); return; }
   if (!e.target.closest('details.menu')) closeMenus();
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
@@ -174,6 +181,9 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); S.quick = null; render(); }
     return;
   }
+  if (S.editing && !$('#modal').open && trapFocus(e)) return;
+  if (e.target.id === 'editor-add-before' && e.key === 'Enter') { e.preventDefault(); addBeforeFromEditor(); return; }
+  if (S.editing && e.key === 'Escape' && !$('#modal').open) { e.preventDefault(); closeEditor(); return; }
   if (mod && key === 'z' && !typing) { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (mod && key === 'y' && !typing) { e.preventDefault(); redo(); return; }
   if (e.target.dataset?.bind === 'step' && e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.target.blur(); return; }
@@ -191,34 +201,18 @@ document.addEventListener('keydown', e => {
   }
 });
 
-/* ---------- Canvas panning & wheel zoom ---------- */
+/* ---------- Canvas: pan, drag, connect, hover, wheel zoom ---------- */
 
-let pan = null;
-document.addEventListener('pointerdown', e => {
-  const canvas = e.target.closest('#canvas');
-  if (!canvas || e.button !== 0 || e.target.closest('button, input, a, .quick-card')) return;
-  pan = { canvas, x: e.clientX, y: e.clientY, left: canvas.scrollLeft, top: canvas.scrollTop, moved: false };
-  canvas.setPointerCapture(e.pointerId);
-});
-document.addEventListener('pointermove', e => {
-  if (!pan) return;
-  const dx = e.clientX - pan.x, dy = e.clientY - pan.y;
-  if (Math.abs(dx) + Math.abs(dy) > 3) { pan.moved = true; pan.canvas.classList.add('panning'); }
-  pan.canvas.scrollLeft = pan.left - dx; pan.canvas.scrollTop = pan.top - dy;
-});
-const endPan = () => {
-  if (!pan) return;
-  pan.canvas.classList.remove('panning');
-  if (!pan.moved && S.selected) { S.selected = null; S.quick = null; render(); }
-  pan = null;
-};
-document.addEventListener('pointerup', endPan);
-document.addEventListener('pointercancel', endPan);
+document.addEventListener('pointerdown', e => { canvasPointerDown(e); });
+document.addEventListener('pointermove', e => { canvasPointerMove(e); });
+document.addEventListener('pointerup', e => { canvasPointerUp(e); });
+document.addEventListener('pointercancel', e => { canvasPointerUp(e); });
+document.addEventListener('pointerover', edgeHover);
+document.addEventListener('focusin', edgeHover);
 document.addEventListener('wheel', e => {
   if (!(e.ctrlKey || e.metaKey) || !e.target.closest('#canvas')) return;
   e.preventDefault();
-  S.zoom = Math.max(0.3, Math.min(1.6, (S.zoom || 1) * (e.deltaY < 0 ? 1.1 : 0.9)));
-  render();
+  setZoom((S.zoom || 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1), { x: e.clientX, y: e.clientY });
 }, { passive: false });
 
 /* ---------- Start ---------- */

@@ -29,6 +29,7 @@ export const sourceFiles = [
   'public/js/view-home.js',
   'public/js/view-pages.js',
   'public/js/view-process.js',
+  'public/js/view-step.js',
   'public/js/view-table.js',
   'scripts/build-privacy.mjs', 'scripts/build-static.mjs', 'scripts/prepare-github.mjs',
   'tests/analysis.test.mjs', 'tests/domain.test.mjs', 'tests/github.test.mjs',

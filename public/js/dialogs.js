@@ -238,9 +238,9 @@ on('guide', () => openModal(`${modalHead('So funktioniert Rewinde')}<div class="
   <p class="lead">Rewinde modelliert Prozesse durch <strong>Rückwärtsverkettung</strong>: Du beginnst beim Ergebnis und fragst Schritt für Schritt, was unmittelbar vorher erfüllt sein muss. So entstehen nur Schritte, die wirklich zum Ergebnis beitragen.</p>
   <ol class="how compact">
     <li><span>1</span><div><h3>Ergebnis definieren</h3><p>Ein überprüfbarer Endzustand: „Rechnung ist fehlerfrei bezahlt“.</p></div></li>
-    <li><span>2</span><div><h3>Voraussetzungen ergänzen</h3><p>Klicke auf <b>+</b> über einem Schritt. Mehrere Vorgänger müssen <b>gemeinsam</b> erfüllt sein und können parallel laufen. Mit <b>+</b> auf einer Verbindung fügst du einen Schritt dazwischen ein.</p></div></li>
+    <li><span>2</span><div><h3>Voraussetzungen ergänzen</h3><p>Klicke auf <b>+</b> links neben einem Schritt (oder in seiner Werkzeugleiste). Mehrere Vorgänger müssen <b>gemeinsam</b> erfüllt sein und können parallel laufen. Fährst du über eine Verbindung, kannst du einen Schritt dazwischen einfügen oder sie lösen.</p></div></li>
     <li><span>3</span><div><h3>Bis zum Auslöser</h3><p>Wiederhole die Frage, bis du beim auslösenden Ereignis bist, z. B. „Rechnung geht ein“.</p></div></li>
-    <li><span>4</span><div><h3>Anreichern</h3><p>Verantwortung, Zeiten, Systeme und Daten ergänzen – im Seitenpanel oder schnell in der Tabelle.</p></div></li>
+    <li><span>4</span><div><h3>Anreichern</h3><p>Klicke einen Schritt zweimal an (oder <kbd>Enter</kbd>), um alle Details im großen Fenster zu bearbeiten – oder fülle schnell die Tabelle aus. Schritte lassen sich frei verschieben; vom Punkt rechts an einem Schritt ziehst du neue Verbindungen.</p></div></li>
     <li><span>5</span><div><h3>Analysieren</h3><p>Im Reiter „Analyse“ siehst du kritischen Pfad, Engpässe, Kosten, Übergaben, Wertbeitrag und kannst Verbesserungen im Szenario durchrechnen.</p></div></li>
   </ol>
   <div class="section-title">${icon('keyboard')}Tastenkürzel</div>
@@ -248,9 +248,12 @@ on('guide', () => openModal(`${modalHead('So funktioniert Rewinde')}<div class="
     <div><dt><kbd>Strg</kbd> <kbd>K</kbd></dt><dd>Suche & Befehle</dd></div>
     <div><dt><kbd>Strg</kbd> <kbd>Z</kbd> / <kbd>Strg</kbd> <kbd>Y</kbd></dt><dd>Rückgängig / Wiederholen</dd></div>
     <div><dt><kbd>N</kbd> oder <kbd>+</kbd></dt><dd>Vorgänger zum fokussierten Schritt</dd></div>
-    <div><dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd>Zwischen Schritten wechseln</dd></div>
+    <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Zum Vorgänger / Nachfolger</dd></div>
+    <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Innerhalb einer Spalte wechseln</dd></div>
+    <div><dt><kbd>Enter</kbd></dt><dd>Details des Schritts öffnen</dd></div>
+    <div><dt><kbd>Strg</kbd> + Mausrad</dt><dd>Zoomen</dd></div>
     <div><dt><kbd>Entf</kbd></dt><dd>Fokussierten Schritt entfernen</dd></div>
-    <div><dt><kbd>Esc</kbd></dt><dd>Panel oder Eingabe schließen</dd></div>
+    <div><dt><kbd>Esc</kbd></dt><dd>Fenster oder Eingabe schließen</dd></div>
   </dl>
 </div>`, { size: 'wide' }));
 
@@ -280,7 +283,7 @@ export function updatePalette(query) {
   const match = t => !q || t.toLocaleLowerCase('de').includes(q);
   for (const p of S.workspace.processes) {
     if (match(p.title + ' ' + p.category)) items.push({ title: p.title, sub: 'Prozess · ' + p.category, ico: 'flow', run: () => { closeModal(); navigate({ view: 'process', id: p.id }); } });
-    if (q) for (const s of p.steps) if (match(s.title + ' ' + s.owner)) items.push({ title: s.title || 'Unbenannter Schritt', sub: 'Schritt · ' + p.title, ico: 'arrowRight', run: () => { closeModal(); S.selected = s.id; S.inspectorTab = 'details'; navigate({ view: 'process', id: p.id }); S.selected = s.id; render(); } });
+    if (q) for (const s of p.steps) if (match(s.title + ' ' + s.owner)) items.push({ title: s.title || 'Unbenannter Schritt', sub: 'Schritt · ' + p.title, ico: 'arrowRight', run: () => { closeModal(); navigate({ view: 'process', id: p.id }); S.selected = s.id; S.editing = s.id; render(); } });
   }
   if (q) for (const r of S.workspace.resources) if (match(r.name)) items.push({ title: r.name, sub: RESOURCE_KINDS[r.kind], ico: r.kind === 'software' ? 'software' : r.kind === 'data' ? 'database' : 'person', run: () => resourceDialog(r) });
   items.push(...COMMANDS.filter(c => match(c.title)));

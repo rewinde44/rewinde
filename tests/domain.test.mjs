@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoWorkspace, TEMPLATES } from '../public/js/templates.js';
-import { validateWorkspace, normalizeWorkspace, newProcess, addPredecessor, insertBetween, removeStep, connect, disconnect, connectableSources, ordered, layout, duplicateProcess, remapIds, mergeResources, setLinkDirection, linkDirection, emptyWorkspace, goalOf } from '../public/js/domain.js';
+import { validateWorkspace, normalizeWorkspace, newProcess, addPredecessor, insertBetween, removeStep, connect, disconnect, connectableSources, ordered, layeredLayout, edgePath, duplicateProcess, remapIds, mergeResources, setLinkDirection, linkDirection, emptyWorkspace, goalOf } from '../public/js/domain.js';
 
 const proc = () => demoWorkspace().processes[0];
 
@@ -113,9 +113,46 @@ test('Duplizieren und Import vergeben neue IDs; gleichnamige Ressourcen werden z
   assert.doesNotThrow(() => validateWorkspace(w));
 });
 
-test('Layout: Ergebnis unten, Vorgänger oberhalb, parallele Schritte nebeneinander ohne Überlappung', () => {
-  const p = proc(), L = layout(p);
-  for (const e of p.edges) assert.ok(L.pos[e.to].y >= L.pos[e.from].y + L.nodeHeight);
-  for (const row of L.rows) for (let i = 1; i < row.length; i++) assert.ok(L.pos[row[i].id].x >= L.pos[row[i - 1].id].x + L.nodeWidth);
-  assert.equal(L.pos[goalOf(p).id].row, L.rows.length - 1);
+test('Layout: von links nach rechts, Ergebnis zuletzt, keine Überlappung', () => {
+  for (const p of demoWorkspace().processes) {
+    const L = layeredLayout(p, { nodeWidth: 200, nodeHeight: 70, layerGap: 80, nodeGap: 30 });
+    for (const e of p.edges) assert.ok(L.pos[e.to].x >= L.pos[e.from].x + 200 + 80, 'Verbindungen laufen nach rechts');
+    const goal = goalOf(p), last = Math.max(...Object.values(L.pos).map(q => q.layer));
+    assert.equal(L.pos[goal.id].layer, last);
+    for (const s of p.steps.filter(x => x.kind === 'input')) assert.equal(L.pos[s.id].layer, 0);
+    const ids = Object.keys(L.pos);
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const a = L.pos[ids[i]], b = L.pos[ids[j]];
+      assert.ok(Math.abs(a.x - b.x) >= 200 || Math.abs(a.y - b.y) >= 70 + 30 - 0.01, 'Schritte überlappen nicht');
+    }
+    for (const q of Object.values(L.pos)) assert.ok(q.x >= 0 && q.y >= 0 && q.x + 200 <= L.width && q.y + 70 <= L.height);
+  }
+});
+
+test('Layout: lange Verbindungen erhalten eigene Bahnen und laufen nicht durch Schritte', () => {
+  const p = newProcess({ title: 'X', goal: 'Ziel' });
+  const a = addPredecessor(p, goalOf(p).id, 'A');
+  const b = addPredecessor(p, a.id, 'B');
+  const c = addPredecessor(p, b.id, 'C');
+  connect(p, c.id, goalOf(p).id); // überspringt zwei Spalten
+  const W = 200, H = 70, L = layeredLayout(p, { nodeWidth: W, nodeHeight: H });
+  const long = L.edges.find(e => e.from === c.id && e.to === goalOf(p).id);
+  assert.ok(long.points.length > 2, 'Wegpunkte vorhanden');
+  for (const pt of long.points.slice(1, -1)) for (const s of [a, b]) {
+    const q = L.pos[s.id];
+    assert.ok(!(pt.x >= q.x && pt.x <= q.x + W && pt.y >= q.y && pt.y <= q.y + H), 'Bahn liegt außerhalb der Schritte');
+  }
+  assert.match(edgePath(long.points), /^M[\d.]+ [\d.]+ C.* L/);
+  const vertical = layeredLayout(p, { horizontal: false });
+  assert.ok(vertical.pos[goalOf(p).id].y > vertical.pos[c.id].y);
+});
+
+test('Frei platzierte Schritte: Positionen werden geprüft und beim Duplizieren übernommen', () => {
+  const w = demoWorkspace(), p = w.processes[0];
+  p.steps[0].pos = { x: 120, y: -40 };
+  assert.doesNotThrow(() => validateWorkspace(w));
+  w.processes.push(duplicateProcess(p));
+  assert.deepEqual(w.processes.at(-1).steps[0].pos, { x: 120, y: -40 });
+  p.steps[0].pos = { x: 'links', y: 0 }; assert.throws(() => validateWorkspace(w), /Position/);
+  p.steps[0].pos = { x: 1, y: 2, z: 3 }; assert.throws(() => validateWorkspace(w), /Position/);
 });

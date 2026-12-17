@@ -5,7 +5,7 @@ import { esc, icon, btn, iconBtn, fmt } from './ui.js';
 import { MAX_BYTES } from './storage.js';
 import { REPOSITORY_URL } from './project.js';
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.1.0';
 const kindIcon = k => k === 'software' ? 'software' : k === 'data' ? 'database' : 'person';
 
 export function resourceUsage(id) {
