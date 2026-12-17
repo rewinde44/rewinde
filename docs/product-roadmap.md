@@ -19,6 +19,14 @@ Rewinde wurde von einem Dokumentationswerkzeug zu einer Prozessanalyse-Anwendung
 - Lockeres, automatisches Layout: Schritte richten sich an ihren Nachbarn aus, lange Verbindungen erhalten eigene Bahnen und werden nicht mehr verdeckt. Schritte lassen sich frei verschieben; „Automatisch anordnen“ stellt das Layout wieder her.
 - Großes Schrittfenster statt Seitenleiste: Vorgänger, Details und Nachfolger nebeneinander, Blättern zwischen Schritten.
 
+## Version 1.2
+- Prozessaktionen direkt in der Seitenleiste: Einstellungen, Duplizieren, Exportieren und Löschen erscheinen beim Überfahren eines Prozesses (per Tastatur beim Fokussieren, auf Touch-Geräten dauerhaft). Der Export-Button oben rechts entfällt.
+- Rollen als eigene Art im Verzeichnis „Systeme & Daten“: Sie werden bei „Verantwortlich“ vorgeschlagen, neue Verantwortliche landen automatisch im Verzeichnis, eine Umbenennung wirkt in allen Schritten. Die Analyse (Übergaben, Abhängigkeit von einer Rolle) bleibt unverändert.
+- Plausible Arten: Rolle / Team, System / Software, Daten / Dokument, Hilfsmittel / Gerät – mit Erklärung im Eintragsdialog.
+- Einfachere Eingabe im Schritt: drei Felder „Eingehende Daten“, „Ergebnis“ und „Genutzte Systeme & Hilfsmittel“; Name tippen und Enter drücken verknüpft Vorhandenes oder legt es passend an. Vorschläge aus Vorgängern und Nachfolgern mit einem Klick.
+- Reiterleiste im Schrittfenster ohne überflüssige Scrollleiste.
+- „Was wäre, wenn …?“: Die mögliche Entlastung wird je Hebel aufgeschlüsselt. Liegezeiten verkürzen die Durchlaufzeit (ohne Kostenwirkung), und nicht bewertete Aktivitäten beim Automatisierungspotenzial werden angezeigt.
+
 ## Mögliche nächste Schritte
 Alternative Voraussetzungen (Oder-Verzweigungen), Varianten eines Prozesses, Soll-/Ist-Vergleich als gespeicherte Szenarien, BPMN-Import, Verantwortungsbahnen und Prozesslandkarten über mehrere Prozesse. Austausch erfolgt weiterhin per Datei; Benutzerkonten und zentrale Prozessdatenbanken sind nicht vorgesehen.
 

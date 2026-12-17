@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { demoWorkspace, TEMPLATES } from '../public/js/templates.js';
-import { validateWorkspace, normalizeWorkspace, newProcess, addPredecessor, insertBetween, removeStep, connect, disconnect, connectableSources, ordered, layeredLayout, edgePath, duplicateProcess, remapIds, mergeResources, setLinkDirection, linkDirection, emptyWorkspace, goalOf } from '../public/js/domain.js';
+import { validateWorkspace, normalizeWorkspace, newProcess, addPredecessor, insertBetween, removeStep, connect, disconnect, connectableSources, ordered, layeredLayout, edgePath, duplicateProcess, remapIds, mergeResources, setLinkDirection, linkDirection, emptyWorkspace, goalOf, migrateRoles, roleNames, unlistedRoles, ensureRole, renameOwner, findOrCreateResource, addLink } from '../public/js/domain.js';
 
 const proc = () => demoWorkspace().processes[0];
 
@@ -155,4 +155,45 @@ test('Frei platzierte Schritte: Positionen werden geprüft und beim Duplizieren 
   assert.deepEqual(w.processes.at(-1).steps[0].pos, { x: 120, y: -40 });
   p.steps[0].pos = { x: 'links', y: 0 }; assert.throws(() => validateWorkspace(w), /Position/);
   p.steps[0].pos = { x: 1, y: 2, z: 3 }; assert.throws(() => validateWorkspace(w), /Position/);
+});
+
+test('Rollen: Beispiele legen alle Verantwortlichen als Rolle an, ohne Dubletten', () => {
+  const w = demoWorkspace();
+  const roles = w.resources.filter(r => r.kind === 'role').map(r => r.name.toLocaleLowerCase('de'));
+  assert.equal(new Set(roles).size, roles.length);
+  assert.deepEqual(unlistedRoles(w), []);
+  assert.ok(roleNames(w).includes('Buchhaltung'));
+});
+
+test('Rollen: alte Einträge „Rolle / Hilfsmittel“ werden zu Rollen, wenn sie als Verantwortung genutzt werden', () => {
+  const w = demoWorkspace();
+  w.resources = w.resources.filter(r => r.kind !== 'role');
+  w.resources.push({ id: 'old-role', name: 'buchhaltung ', kind: 'resource', owner: '', description: '' }, { id: 'old-tool', name: 'Scanner', kind: 'resource', owner: '', description: '' });
+  const n = normalizeWorkspace(w);
+  assert.equal(n.resources.find(r => r.id === 'old-role').kind, 'role');
+  assert.equal(n.resources.find(r => r.id === 'old-tool').kind, 'resource');
+  assert.equal(migrateRoles(n), false, 'idempotent');
+});
+
+test('Rollen: Umbenennen wirkt auf alle Schritte, Analysegrundlage bleibt der Text', () => {
+  const w = demoWorkspace();
+  const before = w.processes.flatMap(p => p.steps).filter(s => s.owner === 'Buchhaltung').length;
+  assert.ok(before > 0);
+  assert.equal(renameOwner(w, 'Buchhaltung', 'Kreditorenbuchhaltung'), before);
+  assert.equal(w.processes.flatMap(p => p.steps).filter(s => s.owner === 'Kreditorenbuchhaltung').length, before);
+  assert.equal(ensureRole(w, 'kreditorenbuchhaltung'), true);
+  assert.equal(ensureRole(w, 'Kreditorenbuchhaltung'), false);
+});
+
+test('Systeme & Daten: Eingabe per Name verknüpft Vorhandenes oder legt passend an', () => {
+  const w = demoWorkspace(), erp = w.resources.find(r => r.name === 'ERP-System');
+  assert.equal(findOrCreateResource(w, ' erp-system', 'uses').resource.id, erp.id);
+  const created = findOrCreateResource(w, 'Lieferschein', 'input');
+  assert.equal(created.created, true);
+  assert.equal(created.resource.kind, 'data');
+  assert.equal(findOrCreateResource(w, 'Scanner', 'uses').resource.kind, 'software');
+  const links = addLink(addLink([], erp.id, 'uses'), erp.id, 'uses');
+  assert.equal(links.length, 1);
+  assert.equal(addLink(links, erp.id, 'input').length, 2);
+  assert.doesNotThrow(() => validateWorkspace(w));
 });

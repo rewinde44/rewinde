@@ -36,16 +36,6 @@ export function processTabs(p) {
   return `<nav class="view-tabs" role="tablist" aria-label="Prozessansichten">${TABS.map(([id, label, ico]) => `<a role="tab" href="#/prozess/${encodeURIComponent(p.id)}${id === 'flow' ? '' : id === 'analysis' ? '/analyse' : '/tabelle'}" aria-selected="${tab === id}" class="${tab === id ? 'active' : ''}">${icon(ico)}<span>${label}</span>${id === 'analysis' && warnings ? `<span class="tab-badge" aria-label="${warnings} Hinweise">${warnings}</span>` : ''}</a>`).join('')}</nav>`;
 }
 
-export function processActions() {
-  return `<details class="menu"><summary class="icon-btn" aria-label="Prozessaktionen" data-tip="Prozessaktionen">${icon('menu')}</summary><div class="menu-pop right">
-      <button type="button" data-action="process-settings">${icon('sliders')}Prozesseinstellungen</button>
-      <button type="button" data-action="export">${icon('download')}Exportieren</button>
-      <button type="button" data-action="duplicate-process">${icon('copy')}Duplizieren</button>
-      <button type="button" data-action="delete-process" class="danger-text">${icon('trash')}Prozess löschen</button>
-    </div></details>
-    ${btn('Export', 'export', { ico: 'download', cls: 'primary small hide-sm' })}`;
-}
-
 /* ---------- Page ---------- */
 
 export function processView(p) {
@@ -314,7 +304,7 @@ on('delete-edge', el => {
 });
 
 export function openEditor(id) {
-  S.editing = id; S.selected = id; S.quick = null; S.pickerQuery = '';
+  S.editing = id; S.selected = id; S.quick = null;
   render();
   requestAnimationFrame(() => { const t = $('#f-title'); (t && !t.value ? t : $('#editor'))?.focus(); });
 }

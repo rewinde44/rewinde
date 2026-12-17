@@ -77,3 +77,18 @@ test('Dokumentationsgrad listet offene Angaben mit Bezug zum Schritt', () => {
   const d = demoWorkspace().processes[0];
   assert.equal(maturityOf(d).percent, 100);
 });
+
+test('Szenario: Automatisierung und Nacharbeit senken Kosten, Liegezeiten nur die Durchlaufzeit', () => {
+  const w = demoWorkspace(), p = w.processes[0];
+  const a = analyze(p, w.resources);
+  const run = lev => analyze(applyScenario(p, lev), w.resources);
+  assert.ok(a.annualCost - run({ automation: 1 }).annualCost > 0);
+  assert.ok(a.annualCost - run({ reworkReduction: 1 }).annualCost > 0);
+  const wait = run({ waitReduction: 1 });
+  assert.equal(Math.round(wait.annualCost), Math.round(a.annualCost));
+  assert.ok(wait.leadTime < a.leadTime);
+  // Without assessed potential the automation lever has nothing to act on.
+  const q = structuredClone(p);
+  for (const s of q.steps) s.assessment.potential = 'unchecked';
+  assert.equal(Math.round(analyze(applyScenario(q, { automation: 1 }), w.resources).annualCost), Math.round(analyze(q, w.resources).annualCost));
+});

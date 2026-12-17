@@ -15,7 +15,7 @@ Alle Daten bleiben im Browser. Es gibt keine Konten, keine Datenbank, keine Tele
 - Schnelleingabe: Titel tippen, <kbd>Enter</kbd> ergänzt den nächsten Vorgänger, <kbd>Umschalt</kbd>+<kbd>Enter</kbd> einen parallelen. Zwischenschritte über das „+“ auf jeder Verbindung.
 - Großes Schrittfenster mit Vorgängern, Details und Nachfolgern nebeneinander; Tabellenansicht zum schnellen Ausfüllen.
 - Vorlagen (Rechnungseingang, Kundenanfrage, Onboarding, Bestellung, Urlaubsantrag) und Beispielprozesse.
-- Gemeinsame Ressourcen (Rollen, Software, Daten, Dokumente) mit Input-/Output-/Nutzungszuordnung.
+- Gemeinsames Verzeichnis für Rollen, Systeme, Daten/Dokumente und Hilfsmittel: Rollen werden bei „Verantwortlich“ vorgeschlagen, Systeme und Daten trägst du im Schritt einfach per Name und Enter ein.
 - Automatisches Speichern, Rückgängig/Wiederholen, Befehlspalette (<kbd>Strg</kbd>+<kbd>K</kbd>), Hell-/Dunkelmodus, mobil nutzbar.
 
 **Analysieren**

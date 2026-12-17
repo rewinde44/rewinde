@@ -64,13 +64,19 @@ const P = {
   menu: 'M3 12h18M3 6h18M3 18h18',
   lock: 'M5 11h14v11H5zM8 11V7a4 4 0 0 1 8 0v4',
   sliders: 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6',
-  handoff: 'M7 17 2 12l5-5M2 12h13M17 7l5 5-5 5'
+  handoff: 'M7 17 2 12l5-5M2 12h13M17 7l5 5-5 5',
+  tool: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z'
 };
 
 export const icon = (name, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[name] || P.file}"/></svg>`;
 
 export const btn = (label, action, { cls = 'secondary', ico = '', attrs = '', title = '' } = {}) =>
   `<button type="button" class="btn ${cls}" data-action="${action}" ${title ? `title="${esc(title)}"` : ''} ${attrs}>${ico ? icon(ico) : ''}${label ? `<span>${label}</span>` : ''}</button>`;
+/** Suggestion list for a text input (list="id"). */
+export const datalist = (id, values) => `<datalist id="${id}">${values.map(v => `<option value="${esc(v)}">`).join('')}</datalist>`;
+/** Icon per directory entry kind. */
+export const RESOURCE_ICON = { role: 'users', software: 'software', data: 'database', resource: 'tool' };
+
 export const iconBtn = (ico, action, label, attrs = '', cls = '') =>
   `<button type="button" class="icon-btn ${cls}" data-action="${action}" aria-label="${esc(label)}" data-tip="${esc(label)}" ${attrs}>${icon(ico)}</button>`;
 

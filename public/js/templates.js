@@ -1,5 +1,5 @@
 // Process templates and fictitious demo data. Generated with fresh ids every time.
-import { newStep, uid, SCHEMA_VERSION } from './domain.js';
+import { newStep, uid, ensureRole, mergeResources, SCHEMA_VERSION } from './domain.js';
 
 function build(def) {
   const res = new Map();
@@ -26,7 +26,10 @@ function build(def) {
     createdAt: now, updatedAt: now, frequency: def.frequency || { count: 0, period: 'month' }, hourlyRate: def.hourlyRate ?? 60,
     steps, edges: def.edges.map(([from, to]) => ({ from: ids.get(from), to: ids.get(to) }))
   };
-  return { process, resources };
+  // Every responsible role becomes a directory entry, so it is suggested everywhere.
+  const roles = { resources: [], processes: [process] };
+  for (const owner of [process.owner, ...steps.map(s => s.owner)]) ensureRole(roles, owner);
+  return { process, resources: [...resources, ...roles.resources] };
 }
 
 const invoice = () => build({
@@ -152,5 +155,7 @@ export const TEMPLATES = [
 /** Fictitious demo workspace with three analysed processes. */
 export function demoWorkspace() {
   const parts = [invoice(), support(), onboarding()];
-  return { schemaVersion: SCHEMA_VERSION, processes: parts.map(x => x.process), resources: parts.flatMap(x => x.resources) };
+  const w = { schemaVersion: SCHEMA_VERSION, processes: [], resources: [] };
+  for (const x of parts) { mergeResources(w, [x.process], x.resources); w.processes.push(x.process); }
+  return w;
 }

@@ -3,7 +3,15 @@ export const SCHEMA_VERSION = 2;
 export const uid = () => globalThis.crypto.randomUUID();
 
 export const KINDS = { input: 'Auslöser', activity: 'Aktivität', goal: 'Ergebnis' };
-export const RESOURCE_KINDS = { software: 'Software / System', data: 'Daten / Dokument', resource: 'Rolle / Hilfsmittel' };
+/**
+ * Kinds of shared directory entries. Roles feed the „Verantwortlich“ suggestions
+ * (steps keep the role as text, so the analysis of handoffs and dependencies is
+ * unchanged); systems, data and tools are linked to steps.
+ */
+export const RESOURCE_KINDS = { role: 'Rolle / Team', software: 'System / Software', data: 'Daten / Dokument', resource: 'Hilfsmittel / Gerät' };
+/** Kinds that are linked to steps (roles are assigned via the owner field). */
+export const LINKABLE_KINDS = ['data', 'software', 'resource'];
+export const nameKey = v => String(v ?? '').trim().toLocaleLowerCase('de');
 export const DIRECTIONS = { input: 'Input', output: 'Output', both: 'Input & Output', uses: 'Wird genutzt' };
 export const VALUE_CLASSES = { unrated: 'Nicht eingestuft', value: 'Wertschöpfend', support: 'Unterstützend', waste: 'Verschwendung' };
 export const POTENTIALS = { unchecked: 'Nicht bewertet', low: 'Gering', medium: 'Mittel', high: 'Hoch' };
@@ -312,6 +320,88 @@ export function setLinkDirection(links, id, direction) {
   return [...links.filter(l => l.resourceId !== id), ...(direction === 'both' ? ['input', 'output'] : [direction]).map(d => ({ resourceId: id, direction: d }))];
 }
 
+/** Adds one link (resource + direction) if it is not there yet. */
+export function addLink(links, resourceId, direction) {
+  if (!['input', 'output', 'uses'].includes(direction)) throw new Error('Ungültige Verwendung.');
+  return links.some(l => l.resourceId === resourceId && l.direction === direction) ? links : [...links, { resourceId, direction }];
+}
+
+/** Finds a linkable entry by name or creates it; new entries get a kind that fits their use. */
+export function findOrCreateResource(w, name, direction, kind) {
+  const clean = String(name).trim().slice(0, LIMITS.name);
+  if (!clean) throw new Error('Bitte einen Namen angeben.');
+  const key = nameKey(clean);
+  const preferred = kind || (direction === 'uses' ? 'software' : 'data');
+  const same = w.resources.filter(r => LINKABLE_KINDS.includes(r.kind) && nameKey(r.name) === key);
+  const existing = same.find(r => r.kind === preferred) || same[0];
+  if (existing) return { resource: existing, created: false };
+  if (w.resources.length >= LIMITS.resources) throw new Error('Das Verzeichnis ist voll.');
+  const resource = { id: uid(), name: clean, kind: preferred, owner: '', description: '' };
+  w.resources.push(resource);
+  return { resource, created: true };
+}
+
+/* ---------- Roles ---------- */
+
+/** All role names: entries of kind „Rolle / Team“ plus every owner used in a process, de-duplicated. */
+export function roleNames(w) {
+  const names = new Map();
+  const add = v => { const t = String(v || '').trim(); if (t && !names.has(nameKey(t))) names.set(nameKey(t), t); };
+  for (const r of w.resources) if (r.kind === 'role') add(r.name);
+  for (const p of w.processes) { add(p.owner); for (const s of p.steps) add(s.owner); }
+  return [...names.values()].sort((x, y) => x.localeCompare(y, 'de'));
+}
+
+/** Owners that are used in processes but not yet listed as role. */
+export function unlistedRoles(w) {
+  const listed = new Set(w.resources.filter(r => r.kind === 'role').map(r => nameKey(r.name)));
+  return roleNames(w).filter(n => !listed.has(nameKey(n)));
+}
+
+/** Adds a role entry for an owner name unless one exists. Returns true if it was added. */
+export function ensureRole(w, name) {
+  const clean = String(name || '').trim().slice(0, LIMITS.name);
+  if (!clean || w.resources.length >= LIMITS.resources) return false;
+  if (w.resources.some(r => r.kind === 'role' && nameKey(r.name) === nameKey(clean))) return false;
+  w.resources.push({ id: uid(), name: clean, kind: 'role', owner: '', description: '' });
+  return true;
+}
+
+/** Renames a role everywhere it is used as owner. Returns the number of changed steps and processes. */
+export function renameOwner(w, from, to) {
+  const key = nameKey(from), next = String(to).trim();
+  if (!key || !next || key === nameKey(next) && from.trim() === next) return 0;
+  let n = 0;
+  for (const p of w.processes) {
+    if (nameKey(p.owner) === key) { p.owner = next; n++; }
+    for (const s of p.steps) if (nameKey(s.owner) === key) { s.owner = next; n++; }
+  }
+  return n;
+}
+
+/** Steps (per process) in which a role is responsible. */
+export function roleUsage(w, name) {
+  const key = nameKey(name), uses = [];
+  for (const p of w.processes) {
+    const steps = p.steps.filter(s => nameKey(s.owner) === key);
+    if (steps.length || nameKey(p.owner) === key) uses.push({ p, steps });
+  }
+  return uses;
+}
+
+/**
+ * Up to version 1.1 roles and tools shared the kind „resource“. Entries whose
+ * name is used as owner somewhere become roles. Idempotent.
+ */
+export function migrateRoles(w) {
+  const owners = new Set();
+  for (const p of w.processes || []) { owners.add(nameKey(p.owner)); for (const s of p.steps || []) owners.add(nameKey(s.owner)); }
+  owners.delete('');
+  let changed = false;
+  for (const r of w.resources || []) if (r && r.kind === 'resource' && owners.has(nameKey(r.name))) { r.kind = 'role'; changed = true; }
+  return changed;
+}
+
 /* ---------- Migration ---------- */
 
 /** Schema 1 stored free-text inputs/outputs. Convert them into shared data entries without losing content. */
@@ -358,6 +448,7 @@ export function normalizeWorkspace(input) {
       w.schemaVersion = SCHEMA_VERSION;
     } catch { throw new Error('Der Arbeitsbereich aus einer früheren Version ist unvollständig oder beschädigt.'); }
   }
+  if (Array.isArray(w.processes) && Array.isArray(w.resources)) migrateRoles(w);
   return validateWorkspace(w);
 }
 

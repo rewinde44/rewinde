@@ -1,14 +1,17 @@
 // Resources directory and settings page.
 import { S, hrefFor } from './core.js';
-import { RESOURCE_KINDS } from './domain.js';
-import { esc, icon, btn, iconBtn, fmt } from './ui.js';
+import { RESOURCE_KINDS, roleUsage, unlistedRoles } from './domain.js';
+import { esc, icon, btn, iconBtn, fmt, RESOURCE_ICON } from './ui.js';
 import { MAX_BYTES } from './storage.js';
 import { REPOSITORY_URL } from './project.js';
 
-export const APP_VERSION = '1.1.0';
-const kindIcon = k => k === 'software' ? 'software' : k === 'data' ? 'database' : 'person';
+export const APP_VERSION = '1.2.0';
+const kindIcon = k => RESOURCE_ICON[k] || 'box';
 
+/** Where an entry is used: linked steps, or for roles the steps they are responsible for. */
 export function resourceUsage(id) {
+  const r = S.workspace.resources.find(x => x.id === id);
+  if (r?.kind === 'role') return roleUsage(S.workspace, r.name);
   const uses = [];
   for (const p of S.workspace.processes) {
     const steps = p.steps.filter(s => s.links.some(l => l.resourceId === id));
@@ -26,10 +29,12 @@ export function resourcesView() {
     .map(r => ({ r, uses: resourceUsage(r.id) }))
     .sort((a, b) => b.uses.length - a.uses.length || a.r.name.localeCompare(b.r.name, 'de'));
   const unused = w.resources.filter(r => !resourceUsage(r.id).length).length;
+  const missing = unlistedRoles(w);
   return `<section class="page-head">
-      <div><span class="eyebrow">Verzeichnis</span><h1>Systeme, Daten & Ressourcen</h1><p class="muted">Gemeinsam genutzte Einträge über alle Prozesse hinweg. Änderungen wirken überall, wo ein Eintrag zugeordnet ist.</p></div>
+      <div><span class="eyebrow">Verzeichnis</span><h1>Rollen, Systeme & Daten</h1><p class="muted">Gemeinsam genutzte Einträge über alle Prozesse hinweg. Rollen werden bei „Verantwortlich“ vorgeschlagen, Systeme, Daten und Hilfsmittel ordnest du den Schritten zu. Änderungen wirken überall.</p></div>
       ${btn('Neuer Eintrag', 'new-resource', { cls: 'primary', ico: 'plus' })}
     </section>
+    ${missing.length ? `<div class="banner info">${icon('users')}<span><strong>${missing.length} ${missing.length === 1 ? 'Verantwortliche Rolle' : 'verantwortliche Rollen'}</strong> aus deinen Prozessen ${missing.length === 1 ? 'fehlt' : 'fehlen'} im Verzeichnis: ${missing.slice(0, 4).map(esc).join(', ')}${missing.length > 4 ? ' …' : ''}</span>${btn('Übernehmen', 'import-roles', { cls: 'secondary small', ico: 'plus' })}</div>` : ''}
     <section class="card">
       <header class="card-head">
         <div class="seg" role="group" aria-label="Nach Typ filtern"><button type="button" data-action="res-kind" data-value="all" aria-pressed="${S.resKind === 'all'}">Alle <span class="count">${w.resources.length}</span></button>${Object.entries(RESOURCE_KINDS).map(([k, v]) => `<button type="button" data-action="res-kind" data-value="${k}" aria-pressed="${S.resKind === k}">${icon(kindIcon(k))}${v.split(' / ')[0]} <span class="count">${counts[k]}</span></button>`).join('')}</div>
@@ -38,9 +43,9 @@ export function resourcesView() {
       ${list.length ? `<div class="table-scroll"><table class="grid readonly-grid"><thead><tr><th>Name</th><th>Typ</th><th>Verantwortung</th><th>Verwendet in</th><th><span class="sr-only">Aktionen</span></th></tr></thead><tbody>${list.map(({ r, uses }) => `<tr>
         <td><button type="button" class="res-name" data-action="edit-resource" data-id="${r.id}"><span class="linked-icon">${icon(kindIcon(r.kind))}</span><span><strong>${esc(r.name)}</strong>${r.description ? `<small>${esc(r.description.slice(0, 90))}${r.description.length > 90 ? '…' : ''}</small>` : ''}</span></button></td>
         <td>${esc(RESOURCE_KINDS[r.kind])}</td><td>${esc(r.owner || '–')}</td>
-        <td>${uses.length ? `<div class="chips">${uses.slice(0, 3).map(u => `<a class="chip" href="${hrefFor({ view: 'process', id: u.p.id })}" data-tip="${esc(u.steps.map(s => s.title).join(', '))}">${esc(u.p.title)} <span class="count">${u.steps.length}</span></a>`).join('')}${uses.length > 3 ? `<span class="chip muted">+${uses.length - 3}</span>` : ''}</div>` : '<span class="muted small">nicht verwendet</span>'}</td>
+        <td>${uses.length ? `<div class="chips">${uses.slice(0, 3).map(u => `<a class="chip" href="${hrefFor({ view: 'process', id: u.p.id })}" data-tip="${esc(u.steps.map(s => s.title).join(', '))}">${esc(u.p.title)}${u.steps.length ? ` <span class="count">${u.steps.length}</span>` : ''}</a>`).join('')}${uses.length > 3 ? `<span class="chip muted">+${uses.length - 3}</span>` : ''}</div>` : '<span class="muted small">nicht verwendet</span>'}</td>
         <td class="actions">${iconBtn('edit', 'edit-resource', `${r.name} bearbeiten`, `data-id="${r.id}"`)}${iconBtn('trash', 'delete-resource', `${r.name} löschen`, `data-id="${r.id}"`)}</td>
-      </tr>`).join('')}</tbody></table></div>` : `<div class="empty-mini">${icon('box')}<span>${w.resources.length ? 'Keine passenden Einträge.' : 'Noch keine Einträge. Lege sie direkt beim Schritt unter „Ressourcen“ an oder hier über „Neuer Eintrag“.'}</span></div>`}
+      </tr>`).join('')}</tbody></table></div>` : `<div class="empty-mini">${icon('box')}<span>${w.resources.length ? 'Keine passenden Einträge.' : 'Noch keine Einträge. Lege sie direkt im Schritt unter „Systeme & Daten“ an oder hier über „Neuer Eintrag“.'}</span></div>`}
       ${unused ? `<p class="muted small">${unused} ${unused === 1 ? 'Eintrag wird' : 'Einträge werden'} in keinem Prozess verwendet.</p>` : ''}
     </section>`;
 }
